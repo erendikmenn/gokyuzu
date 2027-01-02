@@ -1,11 +1,12 @@
 // Room combat. Times are the room clock in ms. There is at most one
 // missile per slot. Only the server can award damage, a kill or a return.
 import { FLAG, readState } from '../../src/online/protocol.js';
-import { GUN, MISSILE, FLARE, GUN_MS, RELOAD_MS, RETURN_MS, GUN_RANGE, LOCK_RANGE, LOCK_COS, armed, fighter, opponent } from '../../src/online/armament.js';
+import { GUN, MISSILE, FLARE, GUN_MS, RELOAD_MS, GUN_RANGE, LOCK_RANGE, LOCK_COS, TRACK_COS, armed, fighter, opponent } from '../../src/online/armament.js';
+import { departures, down, protectedLife } from './departures.mjs';
 import { floorAt } from './bot.mjs';
 
 const busy = FLAG.ground | FLAG.away | FLAG.crashed;
-const ready = (p, t) => armed(p) && p.last && p.life.hp > 0 && !(p.last[2] & busy) && (p.bot || (p.conn && t - p.at < 500));
+const ready = (p, t) => armed(p) && p.last && !protectedLife(p) && !(p.last[2] & busy) && (p.bot || (p.conn && t - p.at < 500));
 const pose = (p) => readState(new DataView(p.last.buffer), 0);
 const nose = ({ x, y, z, w }) => ({ x: -2 * (x * z + w * y), y: 2 * (w * x - y * z), z: 2 * (x * x + y * y) - 1 });
 const at = (p, d, n) => ({ x: p.x + d.x * n, y: p.y + d.y * n, z: p.z + d.z * n });
@@ -31,30 +32,31 @@ function message(room, event) {
   for (const p of room.places) if (p?.conn && p.combat && (event.kind !== 'flight' || p.conn.waiting() < 65536)) p.conn.send(text);
 }
 function hit(room, p, o, t, damage) {
-  const life = o.life;
+  const life = o.life, tracking = p.mark === o.slot && p.marked === o.token;
   life.hp = Math.max(0, life.hp - damage);
   if (!life.hp) {
-    life.back = t + RETURN_MS;
+    down(room, o, t);
     p.life.score++;
   }
-  message(room, { kind: 'hit', from: p.slot, to: o.slot, hp: life.hp, score: p.life.score });
+  message(room, { kind: 'hit', from: p.slot, to: o.slot, hp: life.hp, weapon: damage === 60 ? 'missile' : 'gun',
+    tracked: tracking ? Math.max(0, Math.floor((t - p.markAt) / 1000)) : null, score: p.life.score });
 }
-function choose(room, p, pos, dir, t, gun) {
+function choose(room, p, pos, dir, t, gun, slot) {
   let best = Infinity, target = null;
   for (const o of room.places) {
-    if (!opponent(p, o) || !ready(o, t) || (p.bot && o.bot)) continue;
+    if ((slot != null && o?.slot !== slot) || !opponent(p, o) || !ready(o, t) || (p.bot && o.bot)) continue;
     const delta = towards(pos, pose(o).pos), range = size(delta), along = dot(delta, dir);
     if (range < 3 || along <= 0 || range > (gun ? GUN_RANGE : LOCK_RANGE)) continue;
     if (gun) {
       if (range * range - along * along > (12 + 0.012 * range) ** 2) continue;
-    } else if (along < LOCK_COS * range) continue;
+    } else if (along < (slot === p.mark && p.marked === o.token ? TRACK_COS : LOCK_COS) * range) continue;
     if (!gun && o.slot === p.mark && p.marked === o.token) return o;
     if (range < best) { best = range; target = o; }
   }
   return target;
 }
 
-export function press(room, p, key, t) {
+export function press(room, p, key, t, slot) {
   if (!ready(p, t)) return;
   const s = p.life;
   if (key === FLARE) {
@@ -65,7 +67,7 @@ export function press(room, p, key, t) {
   }
   const gun = key === GUN;
   if (gun ? t < s.gun : key !== MISSILE || t < s.missile || s.shot) return;
-  const { pos, quat } = pose(p), dir = nose(quat), o = choose(room, p, pos, dir, t, gun);
+  const { pos, quat } = pose(p), dir = nose(quat), o = choose(room, p, pos, dir, t, gun, slot);
   if (gun) {
     s.gun = t + (p.bot ? 650 : GUN_MS);
     if (p.bot && !o) {
@@ -106,13 +108,10 @@ function move(room, p, m, t) {
   return true;
 }
 export function fight(room, t) {
+  departures(room, t, message);
   for (const p of room.places) {
     if (!p) continue;
     const s = p.life;
-    if (s.back && t >= s.back) {
-      s.back = 0; s.hp = 100;
-      message(room, { kind: 'return', to: p.slot });
-    }
     if (s.shot && !move(room, p, s.shot, t)) {
       s.shot = null;
       message(room, { kind: 'end', from: p.slot });

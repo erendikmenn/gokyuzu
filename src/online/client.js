@@ -56,9 +56,10 @@ export function createClient({ url, WebSocket: Socket = globalThis.WebSocket, an
       out[0] = STATE; writeState(view, 1, s); ws.send(out); client.bytes.out += out.length;
       return true;
     },
-    action(key) {
+    action(key, slot) {
       if (!client.combat || client.link !== 'on' || ws.readyState !== 1 || ws.bufferedAmount > OWED) return false;
-      ws.send(Uint8Array.of(ACTION, key)); client.bytes.out += 2; return true;
+      const msg = client.departures && Number.isInteger(slot) ? Uint8Array.of(ACTION, key, slot) : Uint8Array.of(ACTION, key);
+      ws.send(msg); client.bytes.out += msg.length; return true;
     },
     setMode(mode) {
       if (client.link === 'on') { ws.send(JSON.stringify({ type: 'mode', mode })); return; }
@@ -76,6 +77,7 @@ export function createClient({ url, WebSocket: Socket = globalThis.WebSocket, an
     setTeams(on) { if (client.link === 'on') ws.send(JSON.stringify({ type: 'teams', on })); },
     setTeam(team, o) { if (client.link === 'on') ws.send(JSON.stringify({ type: 'team', team, ...(o && { slot: o.slot, name: o.name }) })); },
     /** What the ground is like round here (ground.js), for the bots. → whether it was sent. */
+    strip(m) { if (client.departures && client.link === 'on') ws.send(JSON.stringify({ type: 'strip', ...m })); },
     ground(m) { if (client.link !== 'on' || ws.bufferedAmount > OWED) return false; ws.send(JSON.stringify({ type: 'ground', ...m })); return true; },
     sendAway({ slot, name, bot }) { if (client.link === 'on') ws.send(JSON.stringify({ type: 'away', slot, name, bot })); },
     /** → whether it was sent. */
@@ -92,7 +94,7 @@ export function createClient({ url, WebSocket: Socket = globalThis.WebSocket, an
     let session; if (me.session) { try { session = await me.session(fresh); } catch (e) { if (ws === s) { if (e.why && e.why !== 'line') trouble = e.why === 'slow' ? 'slow' : 'ours'; s.close(); } return; } if (ws !== s || s.readyState !== 1) return; }
     // Flight controls are installed once. Reconnecting to a newer server
     // must never make an older flight vulnerable without those controls.
-    s.send(JSON.stringify({ type: 'enter', version: VERSION, combat: client.combat !== false, ...(room ? { room, token, reopen, key, team } : { create }), name, aircraft, mode, stores, session, pass }));
+    s.send(JSON.stringify({ type: 'enter', version: VERSION, departures: true, combat: client.combat !== false, ...(room ? { room, token, reopen, key, team } : { create }), name, aircraft, mode, stores, session, pass }));
   }
   function setLink(link, why = null) { client.why = why; if (client.link !== link) { client.link = link; say('link', link); } }
   function end(why) { clearTimeout(timer); clearTimeout(late); clearInterval(beat); const w = ws; ws = null; if (w) w.close(); setLink('over', why); }
@@ -135,7 +137,7 @@ export function createClient({ url, WebSocket: Socket = globalThis.WebSocket, an
     if (m.type === 'welcome') {
       client.latest.clear();
       client.start = { map: m.map, spawn: m.spawn, route: m.route };
-      Object.assign(client, { combat: client.combat !== false && m.combat === true, room: m.room, slot: m.slot, players: m.players, owner: m.owner ?? -1, locked: !!m.locked, teams: m.teams ?? null });
+      Object.assign(client, { departures: !!m.departures, combat: client.combat !== false && m.combat === true, room: m.room, slot: m.slot, players: m.players, owner: m.owner ?? -1, locked: !!m.locked, teams: m.teams ?? null });
       clearTimeout(late); tries = 0; renewed = false;
       me = { ...me, room: m.room, token: m.token, create: undefined, reopen: m.reopen, key: m.key || me.key };
       if (m.key) mine(m.room, m.key);

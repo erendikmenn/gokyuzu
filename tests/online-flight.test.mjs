@@ -81,19 +81,20 @@ for (const spawn of [{ x: 10, z: 20, heading: 0.7 }, { x: 10, z: 20, heading: 0.
   hear(1.16, { flags: FLAG.away, vel: { x: 0, y: 0, z: 0 } }); assert.equal(f.online.moving, false, 'paused: nothing moves');
   f.say('players', [person(0), person(1, { mode: 'ghost' })]); await wait(260); hear(1.2);      // (the labels are written four times a second)
   assert.equal(drawn(one), 'body shut', 'a ghost is seen by whoever is near'); assert.deepEqual(f.onChart(), [], 'and on nobody\'s chart');
-  assert.ok(label() === 'P1' && f.online.others.get(1).go.style.display === 'none', 'nor how far, nor a way there');
+  assert.ok(label() === 'P1' && !f.online.others.get(1).go, 'nor how far, nor a way there');
   hear(1.24, { epoch: 2, pos: { x: 5000, y: 500, z: 0 } }); assert.equal(f.online.moving, false, 'too far to be seen moving');
   f.say('players', [person(0)]); f.online.show(clock(), 1 / 60);
   assert.equal(f.online.others.size, 0); assert.equal(drawn(one), ''); assert.ok(f.said.some((t) => /P1/.test(t)));
   assert.equal(f.placed.length, 0, 'the room never moves the player\'s aircraft');
 }
-// ---- "next to them" is the player's own press, and only next to somebody in the air
+// No pilot row can reposition the local aircraft, on the ground or in the air.
 {
   const f = flight({ players: own });
-  const go = f.online.others.get(1).go, hear = (t, o) => { f.say('states', [f.rec(1, t, o)]); f.online.show(clock() + 0.001, 1 / 60); };
-  hear(1, { flags: FLAG.ground }); go.onclick(); assert.equal(f.placed.length, 0);
-  hear(1.04); go.onclick(); assert.equal(f.placed.length, 1);
-  const s = f.placed[0]; assert.ok(Math.hypot(s.x - 300, s.z + 50) < 250 && s.altitude >= 500 && s.speed > 0 && Number.isFinite(s.heading));
+  for (const [t, flags] of [[1, FLAG.ground], [1.04, 0]]) {
+    f.say('states', [f.rec(1, t, { flags })]); f.online.show(clock() + 0.001, 1 / 60);
+    assert.equal(f.online.others.get(1).go, undefined);
+    assert.equal(f.placed.length, 0);
+  }
 }
 // ---- told how long the lines are, the others are drawn where they are now; a new line, theirs or ours, is measured anew; and it is all reported
 {

@@ -333,7 +333,7 @@ const navMap = createNavMap({ hud, route: navRoute });
 hud.setNavMap({ open: (src) => navMap.open(src), overlay: navMap.drawMinimapOverlay });
 Object.assign(state, { navRoute, navMap });   // test hooks
 // mobile hook (src/ui/touch.js): stick, throttle slider and buttons on touch devices (nothing is built on desktops)
-const touchUI = createTouchControls(hud.element, { input, hud, getState: () => ({ flying: !!(state.flight && state.readyAt), paused: state.pauseAfterConfirm ?? state.paused, mapOpen: navMap.isOpen }) });
+const touchUI = createTouchControls(hud.element, { input, hud, getState: () => ({ flying: !!(state.flight && state.readyAt), paused: state.pauseAfterConfirm ?? state.paused, mapOpen: navMap.isOpen, online: !!state.online }) });
 state.touch = touchUI;   // test hook
 
 let loading = null;   // loading screen (also used by startFailed)
@@ -394,7 +394,7 @@ function prepareRefuel() {
 }
 
 function loadChallenges() {
-  if (ffc || ffcLoading || state.mission || state.halted || params.get('ffc') === '0') return;
+  if (state.online || ffc || ffcLoading || state.mission || state.halted || params.get('ffc') === '0') return;
   ffcLoading = true;
   const go = () => loadCode(() => import('../missions/ff-runtime.js')).then(async (m) => {
     await landingP;
@@ -596,7 +596,8 @@ async function start() {
   }
   if (roomClient) {
     const { createOnline } = await loadCode(() => import('../online/runtime.js'));
-    state.online = createOnline({ client: roomClient, audio, webgl: !backend.isNode, restart: resetFlight, state, scene, camera, canvas: renderer.domElement, loader, compile: (o) => inTime(compileInScene(o)), hud, navMap, quality, night: state.night, view: () => cameraRig.view, hold: (on) => audio.setPaused(on, 'confirm'),
+    state.view.setAssist(false);
+    state.online = createOnline({ spawns, client: roomClient, audio, webgl: !backend.isNode, restart: resetFlight, state, scene, camera, canvas: renderer.domElement, loader, compile: (o) => inTime(compileInScene(o)), hud, navMap, quality, night: state.night, view: () => cameraRig.view, hold: (on) => audio.setPaused(on, 'confirm'),
       place: (s) => { placeAt = s; try { resetFlight(); } finally { placeAt = null; } },
       dress: (armed) => {   // (a chosen load brings its own wingtip missiles; put away in flight its weight stays until the next one)
         const bare = !armed || !!state.stores, rigs = [state.rig, state.upgrade?.rig];
@@ -760,6 +761,7 @@ async function start() {
   }
   // onboarding hook: tutorial on the first flight of the category, otherwise the key card + start message
   // A gate departure starts with engines off and service instructions.
+  if (state.online) { warnRoute(); return; }
   if (!gateStart) onboarding.begin({ flight: state.view, def: state.def, spawn });   // (sim split: tutorial + assist HUD on the view; setAssist / approach → commands)
   warnRoute();   // (after the start message: the HUD shows only the last one)
   loadChallenges();   // free-flight challenges hook
@@ -1725,8 +1727,9 @@ function checkDisplayTip(fv, dt) {
   }
 }
 
-let placeAt = null;   // (online: next to another player instead of at the start)
+let placeAt = null;   // (online: server-assigned departure runway)
 function resetFlight() {
+  if (!placeAt && state.online?.waiting()) return;
   // A worker may already have swapped tanks. Reset against the confirmed
   // load once, even if R is pressed repeatedly during that round trip.
   const order = state.weapons?.order;
@@ -1747,7 +1750,7 @@ function resetFlight() {
   const load=s.gate && state.gateLoad;
   if (state.mission) state.mission.resetFlight();   // missions hook: the mission's start state, objectives and failures
   else {
-    state.view.reset({ x: s.x, z: s.z, heading: s.heading, altitude: s.altitude, speed: s.altitude ? (s.hover && state.def.spec.category === 'helicopter' ? 0 : placeAt?.speed ?? state.def.spec.spawnSpeed) : undefined }, state.world, load?.initial || state.dispatch || {});
+    state.view.reset({ x: s.x, z: s.z, heading: s.heading, altitude: s.altitude, speed: s.altitude ? (s.hover && state.def.spec.category === 'helicopter' ? 0 : state.def.spec.spawnSpeed) : undefined }, state.world, load?.initial || state.dispatch || {});
     if(load)load.shutDownAtGate(state.view);
   }
   if (landing) landing.reset();
@@ -1823,6 +1826,7 @@ input.on('reset', async source => {
   hud.showMessage($t('Yeniden başlatıldı'), 1000);
 });
 input.on('pause', () => {
+  if (state.online) { hud.showMessage($t('Online uçuş duraklatılamaz'), 1200); return; }
   if (savedCruise && !state.readyAt) return;
   const paused = !(state.pauseAfterConfirm ?? state.paused);
   if (state.pauseAfterConfirm != null) state.pauseAfterConfirm = paused;
@@ -2071,7 +2075,7 @@ function simulate(dt, t0) {
   if (fv && rig && world) {
     let simDt = dt;
     if (!state.paused && !state.halted && !state.warming && !(state.mission && state.mission.hold)) {   // missions hook: held for the briefing / results
-      if (!fv.crashed) {
+      if (!fv.crashed && !state.online?.down()) {
         // invert pitch (settings) on a copy so the input module's own smoothing state is untouched
         let inp = input.state;
         if (settings.invertPitch) { inp = Object.assign(invertedInput, input.state); inp.pitch = -inp.pitch; }
@@ -2114,7 +2118,7 @@ function simulate(dt, t0) {
     guardCamera();   // robustness hook
     state.weapons?.update(effectDt);
     state.online?.show(frameAt, rdt, pacer.stats.mode !== 'flight');
-    const view = apronView || state.refuel?.film(rdt) ? 'exterior' : cameraRig.view;   // (the refuelling's film has its own cameras)
+    const view = state.online?.down() || apronView || state.refuel?.film(rdt) ? 'exterior' : cameraRig.view;   // (the refuelling's film has its own cameras)
     rig.setView(view);
     if (state.upgrade) recordUpgrade(state.upgrade, rdt, vis, cameraRig.view);
     if (state.loadCockpit && cameraRig.view === 'cockpit') { const load = state.loadCockpit; state.loadCockpit = null; hud.showMessage($t('Kokpit yükleniyor…'), 1500); load(); }   // lazy cockpit
@@ -2182,7 +2186,7 @@ function simulate(dt, t0) {
       navMap.update(dt, fv, world);   // navigation hook: track trail, map redraw while open
     } catch (e) { partFailed(e); }
     try {
-      if (!state.duel) onboarding.update(dt, fv, { view: cameraRig.view, paused: state.paused });   // onboarding hook
+      if (!state.duel && !state.online) onboarding.update(dt, fv, { view: cameraRig.view, paused: state.paused });   // onboarding hook
       if (landing) landing.update(dt, fv);   // missions hook: landing score card (idle without a touchdown)
       if (state.mission) state.mission.update(dt, { paused: state.paused || !!state.warming });   // missions hook
       else if (ffc) ffc.update(dt, { paused: state.paused || !!state.warming });   // free-flight challenges hook

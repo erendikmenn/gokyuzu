@@ -188,12 +188,12 @@ r = openRoom(start); await settle(); all('.gkol-tabs button')[1].onclick(); fiel
 {
   const { rejoin } = await import('../src/online/lobby.js'); r = openRoom(start); await settle(); await press(); const was = await r; pool.refresh.clear(); t += 7200e3;
   const p = rejoin(was.room); await settle(); assert.equal(title(), 'Giriş yap'); field('email').value = 'ece@mail.example'; await press(); field('code').value = last().code; await press(); const { client: back } = await p; assert.equal(back.link, 'on');
-  // and the same from the panel, under the flight, which waits meanwhile
+  // and the same from the panel, while the online flight continues
   const THREE = await import('three'), { createOnline } = await import('../src/online/runtime.js'), hud = { mode: 'full', element: document.createElement('div'), mountLayer(n) { this.element.append(n); }, showMessage() {} }, held = [];
   const state = { paused: false, choice: { map: 'ist' }, view: { position: new THREE.Vector3(), heading: 0 }, def: { spec: { category: 'fighter' } }, world: {}, simHost: {} }, camera = new THREE.PerspectiveCamera();
   const online = createOnline({ client: back, state, scene: new THREE.Scene(), camera, canvas: { clientWidth: 1280, clientHeight: 720 }, loader: null, hud, navMap: { isOpen: false, setOthers() {} }, quality: {}, night: false, hold: (on) => held.push(on), place() {}, dress() {} });
   online.begin(); pool.refresh.clear(); t += 7200e3; const ws = WebSocket.last; ws.onclose({ code: 1006 }); for (let i = 0; i < 100 && back.link !== 'over'; i++) await new Promise((f) => setTimeout(f, 10)); assert.equal(back.why, 'member');
-  hud.element.querySelector('.gko-pill').onclick(); online.show(1, 0.016); const key = hud.element.querySelectorAll('.gko-invite')[1]; assert.equal(key.textContent, 'Giriş yap'); key.onclick(); await settle(); assert.equal(title(), 'Giriş yap'); assert.equal(state.paused, true);
+  hud.element.querySelector('.gko-pill').onclick(); online.show(1, 0.016); const key = hud.element.querySelectorAll('.gko-invite')[1]; assert.equal(key.textContent, 'Giriş yap'); key.onclick(); await settle(); assert.equal(title(), 'Giriş yap'); assert.equal(state.paused, false);
   field('email').value = 'ece@mail.example'; await press(); field('code').value = last().code; await press(); assert.equal(back.link, 'on'); assert.equal(state.paused, false); assert.deepEqual(held, [true, false]); online.dispose(); back.leave(); was.leave();
 }
 // deleted only when pressed twice, and a double click is once; an ended session is told, not taken for a deletion
