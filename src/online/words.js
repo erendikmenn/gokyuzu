@@ -106,10 +106,10 @@ export function whyText(why) {
 }
 /** What is kept of a member, for the sign-up window. */
 export const memberText = () => [
-  $t('Üyelik için e-posta adresin, ismin ve kayıt tarihin Amazon Web Services’in Frankfurt’taki sunucularında saklanır. E-postan yalnız giriş kodu göndermek için kullanılır, odadakiler onu görmez.'),
+  $t('Üyelik için e-posta adresin, ismin ve kayıt tarihin Amazon Web Services’in Frankfurt’taki sunucularında saklanır. E-postan yalnız giriş kodu göndermek için kullanılır, odadakiler onu görmez. Kaç giriş kodu istendiği üye numaranla birlikte birkaç gün tutulur.'),
   $t('Online uçarken bağlantını iyileştirmek için ismin, üye numaran, uçağın, uçuş türün, haritan, yaklaşık şehrin, internet sağlayıcın, tarayıcın ve cihaz türün, hangi odada ne zaman uçtuğun, kare hızın, gecikmen ve bağlantı kopmaların kaydedilir. E-postan ve IP adresin bu kayıtlara yazılmaz. Kayıtlar en geç 35 gün içinde silinir.'),
   $t('Üyeliğini oda penceresindeki “Üyeliği sil” ile istediğin an silebilirsin: e-postan ve ismin üyelikten hemen silinir, bağlantı kayıtlarındaki ismin en geç 35 gün içinde.'),
-  $t('Üye olurken, giriş yaparken ve girişin yenilenirken Amazon IP adresini, tarayıcını ve üye numaranı kendi güvenlik kaydında 90 gün tutar. Üyeliğini silsen de bu kayıt süresi dolana kadar kalır.'),
+  $t('Her üyelik işleminde (kayıt, giriş, girişin kendiliğinden yenilenmesi, isim değiştirme, çıkış ve silme) Amazon IP adresini, tarayıcını ve üye numaranı kendi güvenlik kaydında 90 gün tutar. Üyeliğini silsen de bu kayıt süresi dolana kadar kalır.'),
   $t('Sana gönderilen bir kod geri dönerse ya da istenmeyen posta diye bildirilirse Amazon, e-posta adresini engelleme listesine alır ve bu adrese bir daha giriş kodu gönderilmez. Üyeliğini silsen de adresin bu listede kalır.'),
 ];
 /** Copies, also where the page has no clipboard of its own (plain http on the home network). */

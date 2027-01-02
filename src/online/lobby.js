@@ -26,7 +26,7 @@ function show({ title, intro, note, go, blocked, again, jets, name, mode, enter,
   const { head, form, close, run } = lobbyDialog();
   const top = el('h2', '', head, title), lead = el('p', '', head, intro); top.id = 'gkol-title'; if (note && !blocked) el('p', 'gkol-home', head, note);
   const field = (text, wide) => { const f = el('fieldset', wide ? 'gkol-wide' : '', form); el('legend', '', f, text); return f; };
-  const nameField = field($t('İSMİN')), nameIn = el('input', '', nameField); nameIn.maxLength = NAME_MAX; nameIn.autocomplete = 'off'; nameIn.spellcheck = false; nameIn.placeholder = members ? '' : $t('Boş bırakırsan Pilot'); nameIn.value = members ? members.now?.name || '' : name || read(NAME); nameIn.setAttribute('aria-label', $t('İsmin'));
+  const nameField = field($t('İSMİN')), nameIn = el('input', '', nameField); nameIn.maxLength = NAME_MAX; nameIn.autocomplete = 'off'; nameIn.spellcheck = false; nameIn.placeholder = members ? '' : $t('Boş bırakırsan Pilot'); nameIn.value = members ? members.wanted || members.now?.name || '' : name || read(NAME); nameIn.setAttribute('aria-label', $t('İsmin'));
   const seen = el('p', 'gkol-say', nameField, $t('Odadaki herkes ismini ve uçağını görür. Hayalet değilsen yerini de görür.')); seen.id = 'gkol-seen'; nameIn.setAttribute('aria-describedby', 'gkol-seen');
   const me = members && el('div', 'gkol-me', nameField);
   nameIn.oninput = () => { if (!blocked) bad.textContent = ''; };
@@ -74,9 +74,8 @@ function show({ title, intro, note, go, blocked, again, jets, name, mode, enter,
       } catch (err) {
         client.leave();
         if (members && !members.now) { finish({ out: 'member' }); return; }      // (the members' side has ended the session)
-        if (err.rename && err.why === 'old-code') { members.signOut(); finish({ out: 'member' }); return; }      // (refused with a new session too: signing in again is the way)
-        if (err.rename && err.why === 'closed') nameIn.value = members.now.name;      // (the next press flies)
-        bad.textContent = err.rename && err.why !== 'name-bad' ? (err.why === 'closed' ? $t('Şu an isim değiştirilemiyor. Eski isminle uçabilirsin, yeni ismi daha sonra dene.') : `${$t('İsmin değiştirilemedi.')} ${whyText(err.why === 'line' ? 'silent' : err.why)}`) : whyText(err.why === 'line' ? 'silent' : err.why === 'member' && members ? '?' : err.why); busy = goBtn.disabled = false; goBtn.textContent = go;
+        const old = err.rename && ['closed', 'old-code'].includes(err.why); if (old) nameIn.value = members.now.name;      // (the next press flies. Refused with a new session too: that one may be good for the room all the same, which says so if not)
+        bad.textContent = err.rename && err.why !== 'name-bad' ? (old ? $t('Şu an isim değiştirilemiyor. Eski isminle uçabilirsin, yeni ismi daha sonra dene.') : `${$t('İsmin değiştirilemedi.')} ${whyText(err.why === 'line' ? 'silent' : err.why)}`) : whyText(err.why === 'line' ? 'silent' : err.why === 'member' && members ? '?' : err.why); busy = goBtn.disabled = false; goBtn.textContent = go;
       }
     };
     if (me) {

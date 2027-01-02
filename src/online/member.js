@@ -7,6 +7,7 @@
 //   await members.code(text)                      the code: signed in                       → rejects with { why }
 //   members.waiting                               the address a code is on its way to (also after the page was loaded again), or null
 //   members.now                                   { name } or null
+//   members.wanted                                the name typed at the sign-up when it could not be set, or null
 //   await members.session(anew)                   what the room server is shown, fresh; null: has to sign in again. anew: whatever its age
 //   await members.rename(name)  members.signOut()  await members.remove()      remove: rejects when it was not deleted, also when the session has ended (now: null)
 // why: 'taken' (the address has an account) | 'code' | 'old-code' | 'slow' (too many tries) | 'mail' | 'unknown' | 'name-bad' | 'line' | 'closed' (nobody can sign up or change their name for now) | 'unfinished' (the same, for somebody who never typed the first code)
@@ -23,7 +24,7 @@ export function createMembers({ url, client, waitMs = WAIT_MS, fetch: get = (...
   // (a browser may forbid both stores: then it holds for this page only)
   try { store ??= globalThis.localStorage; } catch { /* none */ }
   try { tab ??= globalThis.sessionStorage; } catch { /* none */ }
-  let kept = null, step = null, renewing = null, stored = false, deleted = false;      // step: { email, kind: 'new' | 'in', session, at, proof: the address is proved }
+  let kept = null, step = null, renewing = null, stored = false, deleted = false, wanted = null;      // step: { email, kind: 'new' | 'in', session, at, proof: the address is proved }
   const read = () => { try { const k = JSON.parse(store.getItem(KEY) || 'null'); return k?.client === client ? k : null; } catch { return null; } };
   const keep = (k) => { kept = k; try { if (k) store.setItem(KEY, JSON.stringify(k)); else store.removeItem(KEY); stored = !!k; } catch { stored = false; } };
   /** What another tab did meanwhile holds here too: signed in anew, renewed, signed out. */
@@ -41,6 +42,7 @@ export function createMembers({ url, client, waitMs = WAIT_MS, fetch: get = (...
     if (r.ok) return answer;
     let type = String(answer.__type || '').split('#').at(-1);
     if (type === 'NotAuthorizedException' && /deleted/i.test(answer.message)) type = 'UserNotFoundException';      // (a renewal says it in words only)
+    if (type === 'UserLambdaValidationException' && /^PreAuthentication.*slow/.test(answer.message)) type = 'TooManyRequestsException';      // (so many codes for one member: few.mjs)
     if (type === 'ForbiddenException' && answer.message === 'stopped') type = 'SignUpsStoppedException';      // (turned away before the pool, which keeps the words only: signup.tf)
     throw Object.assign(fail(type === 'InvalidParameterException' && /nickname/i.test(answer.message) ? 'name-bad' : WHY[type] || 'line'), { type });
   }
@@ -50,8 +52,8 @@ export function createMembers({ url, client, waitMs = WAIT_MS, fetch: get = (...
     keep({ client, id: result.IdToken, access: result.AccessToken, refresh: result.RefreshToken || kept?.refresh, until: (c.exp || 0) * 1000, name: c.nickname || '' });
     go(null);
   }
-  /** The name typed now, not the one of an earlier sign-up that was never finished (perhaps somebody else's). */
-  async function named(result) { const name = step?.name; signed(result); if (name && kept.name !== name) await members.rename(name).catch(() => {}); }
+  /** The name typed now, not the one of an earlier sign-up that was never finished (perhaps somebody else's). Refused: the next window has it in its field, and says why when it is refused again. */
+  async function named(result) { const name = step?.name; signed(result); wanted = null; if (name && kept.name !== name) await members.rename(name).catch(() => { if (kept && kept.name !== name) wanted = name; }); }
   const gone = (e) => ['NotAuthorizedException', 'UserNotFoundException'].includes(e.type);
   const begin = async (email, session) => {
     const a = await ask('InitiateAuth', { ClientId: client, AuthFlow: 'USER_AUTH', AuthParameters: { USERNAME: email, PREFERRED_CHALLENGE: 'EMAIL_OTP' }, ...(session && { Session: session }) });
@@ -69,6 +71,7 @@ export function createMembers({ url, client, waitMs = WAIT_MS, fetch: get = (...
   const members = {
     get waiting() { return step && now() - step.at < STEP_MS ? step.email : null; },
     get now() { sync(); return kept ? { name: kept.name } : null; },
+    get wanted() { return members.now ? wanted : null; },
     async join(email, name) {
       const to = clean(email);
       try {
@@ -124,10 +127,10 @@ export function createMembers({ url, client, waitMs = WAIT_MS, fetch: get = (...
       if (!await members.session()) throw fail('old-code');
       const put = () => ask('UpdateUserAttributes', { AccessToken: kept.access, UserAttributes: [{ Name: 'nickname', Value: name }] });
       try { await put(); } catch (e) { if (!gone(e)) throw e; if (!await members.session(true)) throw fail('old-code'); await put(); }
-      keep({ ...kept, name, until: 0 });      // (the session has the old name until it is renewed)
+      wanted = null; keep({ ...kept, name, until: 0 });      // (the session has the old name until it is renewed)
       await members.session();
     },
-    signOut() { const k = kept; keep(null); if (k?.refresh) ask('RevokeToken', { ClientId: client, Token: k.refresh }).catch(() => {}); },
+    signOut() { const k = kept; keep(null); wanted = null; if (k?.refresh) ask('RevokeToken', { ClientId: client, Token: k.refresh }).catch(() => {}); },
     async remove() {
       deleted = false;
       if (!await members.session()) { if (deleted) return; throw fail('old-code'); }
