@@ -11,7 +11,7 @@ import { randomBytes, createHash } from 'node:crypto';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { join } from 'node:path';
 
-export const KEEP_DAYS = 30, LINE_MS = 10000, TIDY_MS = 3600000, LOOP_MS = 10, REFUSED = 20, DAY_MAX = 450e6;
+export const KEEP_DAYS = 30, LINE_MS = 10000, TIDY_MS = 3600000, LOOP_MS = 10, REFUSED = 20, ENTERED = 60, DONE = 120, DAY_MAX = 450e6;
 const FILE = /^(\d{4}-\d\d-\d\d)\.jsonl$/;
 export const at = (list, p) => { if (!list.length) return null; const s = [...list].sort((a, b) => a - b); return Math.round(s[Math.min(s.length - 1, Math.floor(s.length * p))] * 100) / 100; };
 
@@ -66,7 +66,7 @@ export function createLog({ dir, place = () => null, keepDays = KEEP_DAYS, now =
     if (d !== day) { if (queue) { try { appendFileSync(join(dir, `${day}.jsonl`), queue, { mode: 0o600 }); } catch (e) { console.error('[online] log:', e.message); } queue = ''; } day = d; size = 0; try { size = statSync(join(dir, `${day}.jsonl`)).size; } catch { /* a new day */ } }
     if (size >= dayMax || queue.length >= 4e6) return;      // (a full disk never fills the memory too; thirty days of somebody who does this all day never fill the disk)
     let text = `${JSON.stringify({ at: t.toISOString(), ...line })}\n`; size += Buffer.byteLength(text);
-    if (size >= dayMax) text += `${JSON.stringify({ at: t.toISOString(), type: 'full' })}\n`;
+    if (size >= dayMax) text += `${JSON.stringify({ at: t.toISOString(), type: 'full' })}\n`;      // (the last line: boot.sh looks for it and warns)
     queue += text;
   }
   /** Files past their time leave one line without names, and are gone also when that line cannot be made. A little at a time: flights go on meanwhile. */
@@ -106,8 +106,8 @@ export function createLog({ dir, place = () => null, keepDays = KEEP_DAYS, now =
   }
   const clock = setInterval(everyone, everyMs), writing = setInterval(flush, 1000), cleaning = setInterval(tidy, TIDY_MS); for (const t of [clock, writing, cleaning]) t.unref();
   const ready = write ? null : tidy();
-  const refused = new Map(); let minute = -1;      // address → how often it was turned away or put out in this minute (in memory only): somebody who keeps knocking does not fill the disk
-  const knocks = (ip) => { const m = Math.floor(performance.now() / 60000); if (m !== minute) { minute = m; refused.clear(); } const n = (refused.get(ip) || 0) + 1; if (n === 1 && refused.size >= 10000) return Infinity; refused.set(ip, n); return n; };
+  const often = { refused: new Map(), entered: new Map(), done: new Map() }; let minute = -1;      // address → how often in this minute it was turned away or put out, came in, did something (in memory only): one address does not fill the day, whoever keeps knocking or a room full of people who do
+  const times = (what, ip) => { const m = Math.floor(performance.now() / 60000), of = often[what]; if (m !== minute) { minute = m; for (const k of Object.values(often)) k.clear(); } const n = (of.get(ip) || 0) + 1; if (n === 1 && of.size >= 10000) return Infinity; of.set(ip, n); return n; };
   function gone(conn, c, code) { line(c, conn); conns.delete(conn); if (c.inside) put({ type: 'closed', session: c.session, code, secs: Math.round((performance.now() - c.since) / 1000) }); }
 
   return {
@@ -119,8 +119,10 @@ export function createLog({ dir, place = () => null, keepDays = KEEP_DAYS, now =
     },
     event(type, conn, details) {
       const c = conns.get(conn); if (!c) return;
+      if (type === 'refused' || type === 'struck') { if (times('refused', conn.ip) > REFUSED) return; }
+      else if (type === 'enter') { if (times('entered', conn.ip) > ENTERED) { c.inside = false; return; } }      // (then nothing of it is written, its end neither)
+      else if (type !== 'report' ? times('done', conn.ip) > DONE : !c.inside) return;      // (a report comes every ten seconds at most, room.mjs)
       if (type === 'enter') { c.inside = true; details = { ...details, room: short(details.room), player: short(details.player), ...c.from }; }
-      if ((type === 'refused' || type === 'struck') && knocks(conn.ip) > REFUSED) return;
       if (type === 'refused') details = { ...details, ...c.from };
       put({ type, session: c.session, ...details });
     },
