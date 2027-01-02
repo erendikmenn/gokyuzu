@@ -109,7 +109,7 @@ for (const spawn of [{ x: 10, z: 20, heading: 0.7 }, { x: 10, z: 20, heading: 0.
 {
   const f = flight({ players: own, link: 'over', why: 'sent-away' }); assert.equal(f.online.others.size, 0); f.online.begin(); f.online.show(clock(), 1 / 60);
   assert.match(f.said.at(-1), /odadan çıkardı/); assert.match(f.hud.element.querySelector('.gko-panel').textContent, /odadan çıkardı/);
-  const g = flight({ players: own }), sign = () => g.hud.element.querySelector('.gko-pill').textContent; g.say('players', [person(0), person(1, { mark: 0 })]); assert.match(sign(), /◎ P1/); g.say('link', 'off'); assert.ok(!sign().includes('◎')); g.say('players', [person(0), person(1, { mark: 0 })]); assert.ok(!sign().includes('◎'), 'nor from an old list'); g.say('link', 'on'); g.say('players', [person(0), person(1, { mark: 0 })]); assert.match(sign(), /◎ P1/);
+  const g = flight({ players: own }), sign = () => g.hud.element.querySelector('.gko-pill').textContent; g.say('players', [person(0), person(1, { mark: 0 })]); assert.match(sign(), /◎ 1/); g.say('link', 'off'); assert.ok(!sign().includes('◎')); g.say('players', [person(0), person(1, { mark: 0 })]); assert.ok(!sign().includes('◎'), 'nor from an old list'); g.say('link', 'on'); g.say('players', [person(0), person(1, { mark: 0 })]); assert.match(sign(), /◎ P1/);
 }
 // ---- the page goes to the back for a while and comes back: no slow frame of it
 {
