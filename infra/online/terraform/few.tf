@@ -64,14 +64,14 @@ resource "aws_lambda_permission" "few" {
   action        = "lambda:InvokeFunction"
   function_name = aws_lambda_function.few.function_name
   principal     = "cognito-idp.amazonaws.com"
-  source_arn    = aws_cognito_user_pool.members.arn
+  source_arn    = "arn:aws:cognito-idp:${var.region}:${var.account_id}:userpool/*" # (not the pool's own: it must be allowed before the pool is told to call it, members.tf)
 }
 
-# Turning one away is an error of the function, so a few say nothing; many are somebody who tries, or a function that fails for everybody.
+# Turning one away is an error of the function, so a few say nothing; many are somebody who tries.
 resource "aws_cloudwatch_metric_alarm" "few" {
   for_each            = { Errors = 30, Throttles = 0 }
   alarm_name          = "${var.name}-few-${lower(each.key)}"
-  alarm_description   = "Many sign-ins were turned away before their code was sent: somebody asks for members' codes again and again, or the function that counts them fails and nobody can sign in. Its log says which. See docs/arch/online-server.md, Who may sign up."
+  alarm_description   = "Many sign-ins were turned away before their code was sent: somebody asks for members' codes again and again. See docs/arch/online-server.md, Who may sign up."
   namespace           = "AWS/Lambda"
   metric_name         = each.key
   dimensions          = { FunctionName = aws_lambda_function.few.function_name }
@@ -82,4 +82,34 @@ resource "aws_cloudwatch_metric_alarm" "few" {
   comparison_operator = "GreaterThanThreshold"
   treat_missing_data  = "notBreaching"
   alarm_actions       = [aws_sns_topic.warn.arn]
+}
+
+# Every one of an hour's sign-ins fails: the function is broken and nobody gets in, or nobody but one who asks too often has tried.
+resource "aws_cloudwatch_metric_alarm" "few_all" {
+  alarm_name          = "${var.name}-few-all"
+  alarm_description   = "Every sign-in of the last hour was turned away before its code was sent: the function that counts them may be broken, then nobody can sign in. Its log says so (/aws/lambda/${var.name}-few). See docs/arch/online-server.md, Who may sign up."
+  evaluation_periods  = 1
+  threshold           = 2
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_sns_topic.warn.arn]
+  metric_query {
+    id          = "all"
+    label       = "Errors, when nothing else came of it"
+    expression  = "IF(errors >= calls, errors, 0)"
+    return_data = true
+  }
+  dynamic "metric_query" {
+    for_each = { errors = "Errors", calls = "Invocations" }
+    content {
+      id = metric_query.key
+      metric {
+        namespace   = "AWS/Lambda"
+        metric_name = metric_query.value
+        dimensions  = { FunctionName = aws_lambda_function.few.function_name }
+        stat        = "Sum"
+        period      = 3600
+      }
+    }
+  }
 }

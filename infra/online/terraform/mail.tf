@@ -85,7 +85,7 @@ resource "aws_lambda_permission" "count" {
 # `half` and `lost` only warn. `all-hour` and `all-day` stop every code, the members' too. They count only sign-in codes that came back, which
 # went to addresses somebody proved (the pool refuses a sign-in to any other before it sends a code: tried) and then let bounce: made-up addresses close signing up
 # and nothing more, however many they are. Each address counts once: Amazon writes to none of them again, but many codes may be under way by
-# then and come back late. `all-mails` counts those too: few.tf lets one address have so few that it takes some thirty for that.
+# then and come back late. `all-mails` counts those too: few.tf lets one member have so few that it takes ten of them for a day.
 # Amazon looks at the account from 5 % on and may stop its mail, the other projects' with it, at 10 %.
 locals {
   codes = {

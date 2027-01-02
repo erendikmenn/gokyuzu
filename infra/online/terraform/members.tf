@@ -64,6 +64,7 @@ resource "aws_cognito_user_pool" "members" {
     }
   }
   lifecycle { prevent_destroy = true }
+  depends_on = [aws_lambda_permission.few] # (or every sign-in fails until it may be called)
 }
 
 resource "aws_cognito_user_pool_client" "game" {
