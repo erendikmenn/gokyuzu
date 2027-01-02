@@ -85,9 +85,12 @@ resource "aws_lambda_permission" "count" {
 # `half` and `lost` only warn. `all-hour` and `all-day` stop every code, the members' too. They count only sign-in codes that came back, which
 # went to addresses somebody proved (the pool refuses a sign-in to any other before it sends a code: tried) and then let bounce: made-up addresses close signing up
 # and nothing more, however many they are. Each address counts once: Amazon writes to none of them again, but many codes may be under way by
-# then and come back late. `all-mails` counts those too: few.tf lets one member have so few that it takes eleven of them in a day, or six around midnight.
+# then and come back late. `all-mails` counts those too, but only while they are of several addresses: one member alone never stops the others.
+# few.tf lets one address have so few that it takes eleven of them in a day, or six around midnight, whatever members they are.
+# `several`: an address counts once in twenty hours (count.mjs), so twice at most in this day, and five are three addresses at least.
 # Amazon looks at the account from 5 % on and may stop its mail, the other projects' with it, at 10 %.
 locals {
+  several = 4
   codes = {
     bounces-hour = { metric = "Back", hours = 1, most = var.bounces.hour, share = 0.05, stop = true }
     bounces-day  = { metric = "Back", hours = 24, most = var.bounces.day, share = 0.04, stop = true }
@@ -114,11 +117,11 @@ resource "aws_cloudwatch_metric_alarm" "codes" {
   metric_query {
     id          = "many"
     label       = "${each.value.metric}, when more than ${format("%.3g", each.value.share * 100)} % of what arrived or did not"
-    expression  = "IF(FILL(some, 0) > ${each.value.share} * (FILL(arrived, 0) + FILL(some, 0)), FILL(some, 0), 0)"
+    expression  = "IF(FILL(some, 0) > ${each.value.share} * (FILL(arrived, 0) + FILL(some, 0))${each.key == "all-mails" ? " AND FILL(from, 0) > ${local.several}" : ""}, FILL(some, 0), 0)"
     return_data = true
   }
   dynamic "metric_query" {
-    for_each = { some = each.value.metric, arrived = "Arrived" }
+    for_each = merge({ some = each.value.metric, arrived = "Arrived" }, each.key == "all-mails" ? { from = "BackInFrom" } : {})
     content {
       id = metric_query.key
       metric {

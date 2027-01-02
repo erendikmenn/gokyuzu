@@ -1,15 +1,17 @@
 // Members of the online rooms (src/online/{member,door,lobby}.js): signing up and in by a code from an e-mail, a session that runs out, and
 // that nobody reaches a room on the internet's server without one.   Run: node tests/online-member.test.mjs
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { fakePool } from './fake-pool.mjs';
 import { SmallNode, setupPage } from './small-dom.mjs';
 import { createMembers } from '../src/online/member.js';
 import { createVerifier } from '../infra/online/auth.mjs';
 
 const POOL = 'https://pool.example/', ISSUER = `${POOL}p`, why = async (p) => { try { await p; } catch (e) { return e.why; } return 'nothing'; };
+const begun = [];      // (every sign-in and renewal of this file, as it is sent)
 let t = Date.now(), cut = false, slow = false, closed = false;
 const pool = fakePool({ issuer: ISSUER, now: () => t });
-const poolFetch = async (url, o) => { if (cut) throw new Error('no line'); if (slow) return { ok: false, status: 429, text: async () => '{"__type":"ForbiddenException","message":"slow"}' }; if (closed && /\.(SignUp|ResendConfirmationCode|UpdateUserAttributes)$/.test(o.headers['X-Amz-Target'])) return { ok: false, status: 429, text: async () => '{"__type":"ForbiddenException","message":"stopped"}' }; const r = pool.call(o.headers['X-Amz-Target'], JSON.parse(o.body)); return { ok: r.status === 200, text: async () => JSON.stringify(r.body) }; };
+const poolFetch = async (url, o) => { if (cut) throw new Error('no line'); if (slow) return { ok: false, status: 429, text: async () => '{"__type":"ForbiddenException","message":"slow"}' }; if (closed && /\.(SignUp|ResendConfirmationCode|UpdateUserAttributes)$/.test(o.headers['X-Amz-Target'])) return { ok: false, status: 429, text: async () => '{"__type":"ForbiddenException","message":"stopped"}' }; if (o.headers['X-Amz-Target'].endsWith('.InitiateAuth')) begun.push(o.body); const r = pool.call(o.headers['X-Amz-Target'], JSON.parse(o.body)); return { ok: r.status === 200, text: async () => JSON.stringify(r.body) }; };
 const shelf = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k), m }; };
 const store = shelf(), make = (o) => createMembers({ url: POOL, client: 'app', fetch: poolFetch, store, now: () => t, ...o }), last = () => pool.mails.at(-1);
 const verify = createVerifier({ issuer: ISSUER, client: 'app', fetch: async () => ({ ok: true, json: async () => pool.keys() }), now: () => t });
@@ -48,8 +50,8 @@ assert.equal(await back.code(last().code), false, 'the address is proved, a seco
   const half = make({ store: shelf(), fetch: async (u, o) => { closed = /Resend/.test(o.headers['X-Amz-Target']); try { return await poolFetch(u, o); } finally { closed = false; } } }); assert.equal(await why(half.join('yarim@mail.example', 'Yarim')), 'closed', 'between the two calls');
   const busy = make({ store: shelf(), fetch: async (u, o) => { slow = /Resend/.test(o.headers['X-Amz-Target']); try { return await poolFetch(u, o); } finally { slow = false; } } }); assert.equal(await why(busy.signIn('yarim@mail.example')), 'slow');
 }
-{      // so many codes for one member (few.mjs): said as too many; another of the pool's functions that fails is not
-  for (const [message, want] of [['PreAuthentication failed with error slow.', 'slow'], ['PostAuthentication failed with error slow.', 'line']]) { const s = make({ store: shelf(), fetch: async () => new Response(JSON.stringify({ __type: 'UserLambdaValidationException', message }), { status: 400 }) }); assert.equal(await why(s.signIn('can@mail.example')), want); }
+{      // so many codes for one address (few.mjs): said as too many, or as none before tomorrow; another of the pool's functions that fails is not, and it is no fault of the line
+  for (const [message, want] of [['PreAuthentication failed with error slow.', 'slow'], ['PreAuthentication failed with error slow today.', 'today'], ['PreAuthentication failed with error Task timed out after 5.00 seconds.', 'ours'], ['PostAuthentication failed with error slow.', 'ours']]) { const s = make({ store: shelf(), fetch: async () => new Response(JSON.stringify({ __type: 'UserLambdaValidationException', message }), { status: 400 }) }); assert.equal(await why(s.signIn('can@mail.example')), want); }
 }
 {      // the name typed now could not be set at the end of the sign-up: kept for the window, until it is set or somebody signs out
   await make({ store: shelf() }).join('wan@mail.example', 'Yabanci'); const s = make({ store: shelf() }); await s.join('wan@mail.example', 'Wan'); closed = true; while (!await s.code(last().code)); assert.deepEqual([s.now.name, s.wanted], ['Yabanci', 'Wan']); closed = false; await s.rename('Wan'); assert.deepEqual([s.now.name, s.wanted], ['Wan', null]);
@@ -207,6 +209,20 @@ assert.equal(document.activeElement, q('.gkol-go')); assert.equal(q('.gkol-go').
   await join(); const p = drop.onclick(); document.activeElement = null; q('.gkol-x').onclick(); await p; assert.equal(await r, null); assert.equal(document.activeElement, null); assert.ok(!pool.users.has('ali@mail.example'));
 }
 r = openRoom(start); await settle(); assert.equal(title(), 'Üye ol'); q('.gkol-x').onclick(); assert.equal(await r, null);
-assert.ok(waits.length > 20 && waits.every((ms) => ms <= 20000) && waits.filter((ms) => ms > 5000).length < 20, 'every question is given up, all but the codes before the line to the room is');
+assert.ok(waits.length > 20 && waits.every((ms) => ms <= 20000), 'every question is given up');
+{      // what sends a code or uses one up is waited for longer (a second code would come of it); all else not as long as the line to the room waits
+  const long = {}, s = make({ store: shelf(), fetch: async (u, o) => { const w = o.headers['X-Amz-Target'].split('.')[1], k = `${w}${/REFRESH/.test(o.body) ? ' again' : ''}`; (long[k] ||= new Set()).add(waits.at(-1)); return poolFetch(u, o); } });
+  await s.join('bekle@mail.example', 'Bekle'); await s.join('bekle@mail.example', 'Bekle'); while (!await s.code(last().code)); await s.signIn('bekle@mail.example'); await s.code(last().code); await s.session(true); await s.rename('Bekler'); await s.remove();
+  assert.deepEqual(Object.fromEntries(Object.entries(long).map(([k, v]) => [k, [...v].join()])), { SignUp: '20000', ResendConfirmationCode: '20000', ConfirmSignUp: '20000', InitiateAuth: '20000', RespondToAuthChallenge: '20000', 'InitiateAuth again': '5000', UpdateUserAttributes: '5000', DeleteUser: '5000' });
+}
+// ---- every sign-in and renewal above is one that is let through to the pool (signup.tf, `begin`), and nothing else is: a password, a passkey or no choice would use up a member's codes of the day
+{
+  const tf = readFileSync(new URL('../infra/online/terraform/signup.tf', import.meta.url), 'utf8'), begin = JSON.parse(tf.match(/^  begin = (".*")$/m)[1]), ok = new RegExp(begin); assert.ok(begin.length <= 200, 'WAF takes no longer one');
+  assert.ok(begun.some((b) => /USER_AUTH/.test(b) && /Session/.test(b)) && begun.some((b) => /USER_AUTH/.test(b) && !/Session/.test(b)) && begun.some((b) => /REFRESH/.test(b))); for (const b of begun) assert.match(b, ok);
+  const page = (o, more) => JSON.stringify({ ClientId: 'app', AuthFlow: 'USER_AUTH', AuthParameters: { USERNAME: 'can@mail.example', ...o }, ...more }), mail = { PREFERRED_CHALLENGE: 'EMAIL_OTP' }; assert.match(page(mail), ok);
+  for (const bad of [page({}), page({ PREFERRED_CHALLENGE: 'PASSWORD', PASSWORD: 'x' }), page({ PREFERRED_CHALLENGE: 'WEB_AUTHN' }), page({ PREFERRED_CHALLENGE: 'PASSWORD_SRP' }), page({ ...mail, PASSWORD: 'x' }), page(mail, { ClientMetadata: {} }), ` ${page(mail)}`, `${page(mail)}{}`, page({}, { Session: 's' }), page({}, { x: mail }),
+    page({ USERNAME: 'can@mail.example","PREFERRED_CHALLENGE":"EMAIL_OTP' }), page(mail).replace('EMAIL_OTP"', 'EMAIL_OTP","PREFERRED_CHALLENGE":"PASSWORD"'), page(mail).replace('USERNAME', 'USERNAM\\u0045'), page(mail).replace('"AuthFlow":"USER_AUTH"', '"AuthFlow":"USER_PASSWORD_AUTH"')]) assert.doesNotMatch(bad, ok);
+  assert.match(tf, /regex_string = "\^awscognitoidentityproviderservice\\\\\.initiateauth\$"/); assert.match(tf, /regex_string = local\.begin\n\s*field_to_match \{\n\s*body \{ oversize_handling = "NO_MATCH" \}/);
+}
 console.log('online-member ok');
 process.exit(0);

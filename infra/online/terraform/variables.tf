@@ -71,12 +71,12 @@ variable "signups" {
 variable "bounces" {
   type        = object({ hour = number, day = number, all_hour = number, all_day = number, all_mails = number })
   default     = { hour = 15, day = 25, all_hour = 60, all_day = 100, all_mails = 200 }
-  description = "Codes that come back: more than these, when they are also 5 % (4 % in a day) of those and the ones that arrived, and nobody can sign up until somebody opens it again (mail.tf). More than all_hour or all_day addresses, or all_mails mails in a day, when they are also 10 %: no code is sent at all."
+  description = "Codes that come back: more than these, when they are also 5 % (4 % in a day) of those and the ones that arrived, and nobody can sign up until somebody opens it again (mail.tf). More than all_hour or all_day addresses, or all_mails mails of several addresses in a day, when they are also 10 %: no code is sent at all."
 }
 variable "codes" {
   type        = object({ hour = number, day = number })
   default     = { hour = 8, day = 20 }
-  description = "Sign-in codes for one member (few.tf)."
+  description = "Sign-in codes for one address (few.tf)."
 }
 variable "signups_day" {
   type        = object({ warn = number, close = number })

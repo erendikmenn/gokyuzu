@@ -238,6 +238,8 @@ rooms = createRooms({ now: () => t });      // (the one above is full)
     rooms.forget(w.room); const swap = awayOf(w.room, w.reopen.secret, 'y', 'lent'); m('gast').enter({ ...at, reopen: { ...w.reopen, away: [swap] } }); assert.equal(m('y').enter(at).type, 'welcome');
     // a guest brings a list of its own sending away once, and its second one changes nothing; nothing at all is no list
     rooms.forget(w.room); const lent = (id) => awayOf(w.room, w.reopen.secret, id, 'lent'), tell = (l) => m('gast').enter({ ...at, reopen: { ...w.reopen, lent: l } }); m('new').enter({ ...at, reopen: w.reopen }); tell([]); tell([lent('l1')]); tell([lent('l2')]); assert.equal(m('l1').enter(at).why, 'sent-away'); assert.equal(m('l2').enter(at).type, 'welcome');
+    // so many bring one, and no more are kept; and nobody brings any once the owner has been there
+    rooms.forget(w.room); m('new').enter({ ...at, reopen: w.reopen }); for (let i = 0; i < 201; i++) { const p = m(`k${i}`); assert.equal(p.enter({ ...at, reopen: { ...w.reopen, lent: [lent(`v${i}`)] } }).type, 'welcome'); p.say({ type: 'leave' }); } for (const [id, want] of [['v0', 'sent-away'], ['v199', 'sent-away'], ['v200', undefined]]) { const p = m(id); assert.equal(p.enter(at).why, want, id); p.say({ type: 'leave' }); }
     // nor is a digest from another room with the same secret any good here
     rooms.forget(w.room); m('own').enter({ ...at, reopen: w.reopen }); const y = m('y'); y.enter(at); m('gast').enter({ ...at, reopen: { ...w.reopen, away: [awayOf('z'.repeat(22), w.reopen.secret, 'y')] } }); assert.equal(y.closed, null);
     assert.equal(w.reopen.owner, createHash('sha256').update('5:owner').update(`${w.reopen.secret.length}:`).update(w.reopen.secret).update('3:own').digest('base64url'), 'made with the room\'s secret'); }
@@ -301,6 +303,7 @@ rooms = createRooms({ now: () => t });      // (the one above is full)
 // ---- a page's report: only the numbers it may hold reach the measurements
 {
   const logged = []; rooms = createRooms({ now: () => t, log: (what, conn, details) => logged.push([what, details]) }); const p = player('10.3.4.1').enter({ create }); t += 60000;
+  p.say({ type: 'mode', mode: 'ghost' }); p.say({ type: 'mode', mode: 'armed' }); assert.equal(p.last('no').why, 'wait'); player('10.3.4.2').enter({ room: 'z'.repeat(22) }); assert.deepEqual(logged.filter(([what]) => what === 'refused'), [['refused', { why: 'gone' }]], 'who only has to wait is not written down'); logged.length = 0; t += 60000;
   p.say({ type: 'report', fps: 60, mail: 'a@b.example', behind: 1e12, offAvg: -3 }); const told = logged.find(([what]) => what === 'report')[1]; assert.equal(told.fps, 60); assert.ok(!('mail' in told) && !('type' in told)); for (const v of Object.values(told)) assert.ok(Number.isFinite(v) && v >= 0 && v < 1e9, JSON.stringify(told));
 }
 console.log('online-room ok');
