@@ -109,7 +109,7 @@ try {
     await press(a, 'Çıkar', 'Deneme 2'); await wait(300); await press(a, 'Çıkar', 'Deneme 2'); await wait(2500); say('sent away', await b.evaluate(() => document.querySelector('.gko').textContent.includes('çıkardı') || document.body.textContent.includes('seni odadan çıkardı'))); await b.context().close();
     b = await open(link, kept[1]); await title(b, 'Odaya katıl'); await b.fill('input[name=room-pass]', 'deneme 1'); await b.click('.gkol-go'); say('and not let in again', await bad(b)); await b.context().close();
     // ---- teams, and the corner closed and opened again
-    await press(a, 'Takımları kur: mavi ve kırmızı'); await wait(1500); for (const t of ['Maviye bot', 'Kırmızıya bot', 'Kırmızıya bot', 'Maviye bot', 'Kırmızıya bot']) { await press(a, t); await wait(700); }
+    await press(a, 'Takımları kur: mavi ve kırmızı'); await wait(1500); for (const t of ['Maviye', 'Kırmızıya', 'Kırmızıya', 'Maviye', 'Kırmızıya']) { await press(a, `${t} bot ekle`); await wait(700); }
     say('teams', await a.evaluate(() => window.__game.online.client.players.map((p) => `${p.name}: ${p.team}`))); await a.screenshot({ path: path.join(out, 'teams.png') });
     await a.click('.gko-hide'); await wait(500); const shut = await a.evaluate(() => [document.querySelector('.gko-panel').hidden, document.querySelector('.gko-show').hidden]); await a.screenshot({ path: path.join(out, 'closed.png') }); await a.click('.gko-show'); await wait(500); say('corner closed, then open', [shut, await a.evaluate(() => document.querySelector('.gko-panel').hidden)]);
     // ---- seven of the server's bots, as they are once they know the ground: how this page carries them, and how low they come
