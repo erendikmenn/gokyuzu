@@ -33,7 +33,7 @@ resource "aws_cloudwatch_metric_alarm" "trouble" {
   namespace           = var.name
   metric_name         = "Trouble"
   statistic           = "Sum"
-  period              = 300
+  period              = 1200 # (what is not kept is said every quarter of an hour: one mail while it lasts)
   evaluation_periods  = 1
   threshold           = 0
   comparison_operator = "GreaterThanThreshold"

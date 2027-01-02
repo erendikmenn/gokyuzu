@@ -46,6 +46,7 @@ assert.equal(readFileSync(join(dir, 'ran'), 'utf8').split('\n').filter(Boolean).
   const r = spawnSync('bash', ['-c', keep, 'online-keep', 'journal'], { encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } }); assert.equal(r.status, 0, r.stderr);
   const open = (f) => spawnSync('gzip', ['-dc', join(kept, f)], { encoding: 'utf8' }).stdout; assert.equal(open(`${day}.jsonl.gz`), 'today\n'); assert.equal(readFileSync(join(kept, 'summary.jsonl'), 'utf8'), 'all\n');
   assert.match(readFileSync(join(dir, 'aws'), 'utf8'), /s3 sync \/var\/lib\/caddy\/ .*--no-follow-symlinks/);
+  stand('runuser', 'shift 3; case $1 in gzip|cat) echo half; exit 1;; esac; "$@"'); const again = spawnSync('bash', ['-c', keep, 'online-keep'], { env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } }); assert.equal(again.status, 1); assert.equal(open(`${day}.jsonl.gz`), 'today\n', 'half a file never takes the place of a whole one'); assert.equal(readFileSync(join(kept, 'summary.jsonl'), 'utf8'), 'all\n'); stand('runuser', 'shift 3; "$@"');
   stand('aws', 'exit 1'); assert.equal(spawnSync('bash', ['-c', keep, 'online-keep'], { env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } }).status, 1, 'a store that takes nothing is no success');
   const unit = text.match(/online-geo\.service <<'C'\n([\s\S]*?)\nC\n/)[1]; assert.match(unit, /^User=online$/m); assert.doesNotMatch(scripts['online-geo'], /chown/);
 }
@@ -70,6 +71,7 @@ assert.equal(readFileSync(join(dir, 'ran'), 'utf8').split('\n').filter(Boolean).
   assert.equal(go(), 'timeout 120\nupdate\n'); writeFileSync(join(opt, 'server.mjs'), ''); assert.equal(go(), '');
   // it ended by itself and was started again: said once; so are measurements that were not put away, every quarter of an hour
   stand('aws', `echo "aws $*" >> '${log}'`); assert.equal(told(), 0); starts(2); assert.equal(told(), 1); assert.equal(told(), 0); starts(0); assert.equal(told(), 0, 'started anew by hand'); starts(1); assert.equal(told(), 1);
+  stand('aws', `echo "aws $*" >> '${log}'; exit 1`); starts(3); assert.equal(told(), 1); stand('aws', `echo "aws $*" >> '${log}'`); assert.equal(told(), 1, 'said again when it could not be said'); assert.equal(told(), 0);
   kept(1); assert.equal(told(), 0); stand('date', 'echo 15'); assert.equal(told(), 1); kept(0); assert.equal(told(), 0);
 }
 // ---- the codes (mail.tf): what counts as what, twice the same only once, and no address is written (count.mjs)
