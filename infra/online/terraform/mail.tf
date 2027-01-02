@@ -5,6 +5,7 @@ resource "aws_sesv2_configuration_set" "codes" {
   configuration_set_name = "${var.name}-codes"
   sending_options { sending_enabled = true }
   suppression_options { suppressed_reasons = ["BOUNCE", "COMPLAINT"] }
+  lifecycle { ignore_changes = [delivery_options] } # (Amazon fills them in by itself, and every plan would take them out)
 }
 
 # Amazon looks at each address first and holds back the mail to one that is not likely to exist; that does not count against the account.
