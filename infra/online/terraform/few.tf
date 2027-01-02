@@ -1,5 +1,5 @@
 # So many sign-in codes for each address (few.mjs), and each address that lets them bounce counts once (count.mjs). Both are kept in one small
-# table, by a digest of the address: the counts for two days, those that bounced for a week (Amazon's own list holds these in full anyway);
+# table, by a digest of the address: the counts for two days (an address that was freed by hand up to 90, tools/online/free.mjs), those that bounced for a week (Amazon's own list holds these in full anyway);
 # and for a day the number of each mail that came back, without whose it was.
 # DynamoDB may take a few days more to delete what is over.
 resource "aws_dynamodb_table" "codes" {
@@ -89,7 +89,7 @@ resource "aws_cloudwatch_metric_alarm" "few" {
 # Somebody had all of a day's codes: a member who cannot sign in before tomorrow, perhaps because a stranger asked for them.
 resource "aws_cloudwatch_metric_alarm" "few_day" {
   alarm_name          = "${var.name}-few-day"
-  alarm_description   = "An address has had its ${var.codes.day} sign-in codes of the day, and one more was asked for: that member cannot sign in before tomorrow (Türkiye's midnight). Somebody else may have asked for them to keep the member out: tools/online/free.mjs lets the member in again. See docs/arch/online-server.md, Who may sign up."
+  alarm_description   = "An address has had all its sign-in codes of the day (${var.codes.day}, or what free.mjs gave it), and one more was asked for: that member cannot sign in before tomorrow (Türkiye's midnight). Somebody else may have asked for them to keep the member out: tools/online/free.mjs lets the member in again. See docs/arch/online-server.md, Who may sign up."
   namespace           = var.name
   metric_name         = "DayFull"
   statistic           = "Sum"
