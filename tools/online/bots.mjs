@@ -28,10 +28,10 @@ export function path(k, { x = 0, y = 1500, z = 0, radius = 1500, speed = 200 } =
     return out;
   };
 }
-export async function createBot({ url, room, create, k, aircraft = AIRCRAFT[(k + 1) % AIRCRAFT.length], mode = MODES[k % 3], where, follow = -1, session, pass, WebSocket = Ws }) {
+export async function createBot({ url, room, create, k, aircraft = AIRCRAFT[(k + 1) % AIRCRAFT.length], mode = MODES[k % 3], where, follow = -1, ahead, session, pass, WebSocket = Ws }) {
   const client = createClient({ url, WebSocket }), at = path(k, where), pose = at(0);
   await client.enter({ room, create, name: `Pilot ${k + 1}`, aircraft, mode, token: null, key: null, ...(session && { session }), ...(pass && { pass }) });
-  const lead = createTrack(), place = new THREE.Vector3((k - 3) * 22, 8 + (k % 3) * 9, -60 - 20 * k);
+  const lead = createTrack(), place = ahead ? new THREE.Vector3(0, 0, -ahead) : new THREE.Vector3((k - 3) * 22, 8 + (k % 3) * 9, -60 - 20 * k);
   if (follow >= 0) client.on('states', (list) => { for (const s of list) if (s.slot === follow) lead.push(s, performance.now() / 1000); });
   let n = 0;
   const clock = setInterval(() => {

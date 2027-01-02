@@ -357,6 +357,10 @@ function flightShortcuts() {
     rows.push({ keys: 'F7 · Backspace', touch: $t('TOP','weapon'), label: $t('Topu seç ve seri atış için basılı tut') });
     rows.push({ keys: 'F9', touch: $t('ÜSSE DÖN'), label: $t('Mühimmat bitince en yakın askerî üsten ikmal iste') });
   }
+  if (state.online?.combat) {
+    rows.push({ keys: '1', touch: $t('TOP','weapon'), label: $t('Online · seri top atışı için basılı tut') });
+    rows.push({ keys: 'Backspace', touch: $t('FÜZE'), label: $t('Online · öndeki rakibe füze at') });
+  }
   input.setExtraBindings(rows);
 }
 // the cockpit's stores page (src/avionics/stores-page.js), only while something is carried
@@ -531,7 +535,7 @@ async function start() {
   const armed = !roomClient || roomClient.players.find((p) => p.slot === roomClient.slot)?.mode === 'armed';   // (in a room only an armed aircraft takes the chosen load)
   const aircraftP = prepareAircraft(choice.aircraftId, { lodOk: !openDeck && !resumed && !choice.duel, airborne: !!spawn.altitude, restoring: !!resumed, livery: plan && plan.livery != null ? plan.livery : choice.livery || (plan && plan.paint) || choice.livery, bare: roomClient ? !armed : !!(plan && (plan.mission.tribute || plan.mission.memory)),
     stores: plan || choice.duel || !armed ? '' : choice.stores || '',
-    ammo: roomClient || plan || choice.duel ? 'limited' : choice.ammo });   // (plan.paint: instead of the standard paint only)
+    combat: !!roomClient?.combat, ammo: roomClient || plan || choice.duel ? 'limited' : choice.ammo });   // (plan.paint: instead of the standard paint only)
   aircraftP.catch(() => {});   // (awaited below, after the world)
   await reliefP;
   if (!state.world) {
@@ -591,7 +595,7 @@ async function start() {
   }
   if (roomClient) {
     const { createOnline } = await loadCode(() => import('../online/runtime.js'));
-    state.online = createOnline({ client: roomClient, state, scene, camera, canvas: renderer.domElement, loader, compile: (o) => inTime(compileInScene(o)), hud, navMap, quality, night: state.night, view: () => cameraRig.view, hold: (on) => audio.setPaused(on, 'confirm'),
+    state.online = createOnline({ client: roomClient, audio, webgl: !backend.isNode, restart: resetFlight, state, scene, camera, canvas: renderer.domElement, loader, compile: (o) => inTime(compileInScene(o)), hud, navMap, quality, night: state.night, view: () => cameraRig.view, hold: (on) => audio.setPaused(on, 'confirm'),
       place: (s) => { placeAt = s; try { resetFlight(); } finally { placeAt = null; } },
       dress: (armed) => {   // (a chosen load brings its own wingtip missiles; put away in flight its weight stays until the next one)
         const bare = !armed || !!state.stores, rigs = [state.rig, state.upgrade?.rig];
@@ -600,6 +604,7 @@ async function start() {
         if (state.bare !== bare) { state.bare = bare; for (const r of rigs) applyLivery(r, state.livery, { bare }); }
       } });
   }
+  if (state.online?.combat) await inTime(state.online.combat.prepare());
   controlOwner = state.mission;
   if (state.mission?.prepare) await state.mission.prepare();   // missions hook: the models and programs of its systems
   if (state.view.setUnlimitedFuel) state.view.setUnlimitedFuel(state.fuelUnlimited);   // (sent again after every reset)
@@ -811,7 +816,7 @@ async function fetchStores(s, url) {
 function sayStores(text) { if (state.readyAt) hud.showMessage(text, 8500); else state.storesNote = text; }
 /** Low and medium draw an aircraft's lamps together (src/core/rig-lamps.js). */
 function plainLamps() { return quality.id === 'low' || quality.id === 'medium'; }
-async function prepareAircraft(id, { lodOk, airborne = false, livery = null, bare = false, restoring = false, stores = '', ammo }) {
+async function prepareAircraft(id, { lodOk, airborne = false, livery = null, bare = false, restoring = false, stores = '', ammo, combat = false }) {
   const def = await loadAircraftDefinition(id);
   // what hangs under the wings (free flight; src/weapons/carry.js, hang.js); a failed chunk: the aircraft as it is, and said
   const storesP = stores && stores !== 'sade' && carriesStores(def.id) ? loadCode(() => import('../weapons/hang.js')).then(({ hang, isDrawn, STORES_URL, inventory, overweight }) => {
@@ -870,7 +875,7 @@ async function prepareAircraft(id, { lodOk, airborne = false, livery = null, bar
   setupSmoke(def);
   state.engineSmoke?.dispose();
   state.engineSmoke = createEngineSmoke(scene, def.id, { phone: quality.deviceClass === 'phone' });
-  setupFlares(def, rig);
+  setupFlares(def, rig, combat);
   setupDisplayHelp();
   batchRigParts(rig.object, renderer); batchLamps(rig.object, renderer, plainLamps);
   setupShadows(rig.object);
@@ -1645,8 +1650,8 @@ setEventExtras('end', () => ({ mo: !state.t0 ? 'menu' : !state.readyAt ? 'load' 
 addEventListener('pagehide', () => {   // left before the flight began: how long the player waited, and for what
   if (state.t0 && !state.readyAt && !state.halted && !loadFailed) trackEvent('ld', { ph: perf.loadPhase(), sec: Math.round((performance.now() - state.t0) / 1000), hid: document.hidden ? 1 : undefined });
 });
-function setupFlares(def, rig) {
-  const on = !state.choice?.duel && !state.plan?.mission.noFlares && hasFlares(def.spec);
+function setupFlares(def, rig, combat) {
+  const on = !state.choice?.duel && !state.plan?.mission.noFlares && (hasFlares(def.spec) || (combat && carriesStores(def.spec.id)));
   input.setFlares(on);
   touchUI.setFlares(on);
   if (!on) { state.flares = null; hud.setFlares(null); if (flareFx) flareFx.clear(); return; }
@@ -1673,6 +1678,7 @@ function updateFlares(rig, fv, dt) {
     const n = L.update(dt, held && !F.holy);
     input.flareTaken();
     if (n) {
+      state.online?.combat?.flare();
       flightStats.flare(n);
       if (fv.velocity) flareVel.copy(fv.velocity); else flareVel.set(0, 0, 0);
       flareFx.salvo(rig.object, flareVel, F.points);

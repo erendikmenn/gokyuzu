@@ -233,7 +233,11 @@ for (const spawn of [{ x: 10, z: 20, heading: 0.7 }, { x: 10, z: 20, heading: 0.
   assert.equal(c.link, 'on', 'every word from the server counts as an answer');
   pulse(); assert.equal(c.link, 'off'); assert.equal(c.send(state), false);
   await wait(400); assert.equal(socks.length, 2); assert.equal(JSON.parse(socks[1].sent[0]).token, 'k', 'back into its own place'); assert.equal(JSON.parse(socks[1].sent[0]).stores, '1:aim120c', 'with what it carries');
-  c.leave(); assert.deepEqual(links, ['on', 'off', 'over']);
+  assert.equal(JSON.parse(socks[0].sent[0]).combat, true);
+  assert.equal(JSON.parse(socks[1].sent[0]).combat, false, 'the initial room had no combat controls');
+  socks[1].say({ type: 'welcome', combat: true, room: 'x', slot: 0, token: 'k', players: [person(0)] });
+  assert.equal(c.action(1), false, 'a new server cannot arm the running flight');
+  c.leave(); assert.deepEqual(links, ['on', 'off', 'on', 'over']);
 }
 // ---- the rest of the game: no jumps in time in a room, the room is told when the page goes, whatever else happens then
 {

@@ -12,6 +12,7 @@ export const VERSION = 3;
 export const MAX_PLAYERS = 8;
 export const SEND_HZ = 60;
 export const HOLD_MS = 30000;          // a lost connection's place is kept this long
+export const GHOST_NEAR = 1200; // m
 export const MODES = ['unarmed', 'armed', 'ghost'];
 export const ROOM_MAPS = ['sf', 'ist', 'tr'];   // (World's grid belongs to each flight: two players' x and z cannot be compared there)
 export const AIRCRAFT = ['a320neo', 'b737', 'f16', 'f22', 'uh60', 'nf5', 'kaan', 'f35', 'f4'];   // = src/sim/schema.js AIRCRAFT_IDS

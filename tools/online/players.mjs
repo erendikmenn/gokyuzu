@@ -1,7 +1,7 @@
 // The game itself, in a real browser, against the room server on the internet: what a player does, and what it costs on this computer.
 //
 //   node tools/online/players.mjs <site> <rooms> <members.json> [--root <checkout or build>] [--ip <address>] [--out <folder>] [--quality high] [--card high|low]
-//        [--secs 20] [--turns 2] [--signup <address>] [--join <invitation> --secs 120] [--host <file> --players 6 --secs 120]
+//        [--combat [--jet f16]] [--secs 20] [--turns 2] [--signup <address>] [--join <invitation> --secs 120] [--host <file> --players 6 --secs 120]
 //
 // site: the page's https address, rooms: the room server's. --root serves that folder to this browser under the site's address (the
 // room server lets only its own sites in); without it the site itself is opened. members.json: test-members.mjs 10 <file> --pages.
@@ -17,6 +17,7 @@ import tls from 'node:tls';
 import { chromium } from 'playwright';
 import { WebSocket } from 'ws';
 import { createClient } from '../../src/online/client.js';
+import { gunnery } from './gunnery.mjs';
 import { createBot } from './bots.mjs';
 
 const args = process.argv.slice(2), value = (n, d) => { const i = args.indexOf(`--${n}`); return i < 0 ? d : args[i + 1]; };
@@ -61,8 +62,11 @@ const flying = (page) => page.waitForFunction(() => window.__game?.readyAt && wi
 const names = (page) => page.evaluate(() => [...document.querySelectorAll('.gko-row span')].map((x) => x.textContent));
 const panel = async (page, on = true) => { if (await page.evaluate(() => document.querySelector('.gko-panel').hidden) === on) await page.evaluate(() => document.querySelector('.gko-pill').click()); };
 const press = (page, label, name) => page.evaluate(([l, n]) => { const b = [...document.querySelectorAll('.gko-panel button')].find((x) => x.textContent === l && (!n || x.getAttribute('aria-label')?.endsWith(n))); if (!b) throw new Error(`no ${l}`); b.click(); }, [label, name]);
-async function start(page, pass) {
-  await page.waitForSelector('.gkm-online', { timeout: 60000 }); await page.getByText('Boğaz, 15 Temmuz').first().click(); await page.click('.gkm-online');
+async function start(page, pass, armed = false) {
+  await page.waitForSelector('.gkm-online', { timeout: 60000 }); await page.getByText('Boğaz, 15 Temmuz').first().click();
+  if (armed) await page.locator(`.gkm-card[data-id=${value('jet', 'f16')}]`).first().evaluate((b) => b.click());
+  await page.click('.gkm-online');
+  if (armed) await page.click('.gkol-modes button[data-mode=armed]');
   say('a member is asked nothing but the room', await title(page, 'Oda aç')); if (pass) await page.fill('input[name=room-pass]', pass); const t = performance.now(); await page.click('.gkol-go'); await flying(page); return Math.round(performance.now() - t);
 }
 async function meter(page) {
@@ -84,7 +88,13 @@ const crowd = (room, from, n, follow) => Promise.all(Array.from({ length: n }, (
 const menu = `${site}/?map=ist&quality=${quality}`; let code = 0;
 try {
   say('computer', { platform: process.platform, cpu: os.cpus()[0].model, card: value('card', 'default'), quality });
-  if (value('join')) {
+  if (args.includes('--combat')) {
+    const page = await open(menu, kept[0]), pass = 'deneme 1';
+    await start(page, pass, true);
+    const room = new URL(page.url()).searchParams.get('oda');
+    say('combat', await gunnery(page, out, { url, room, pass, session: as(1), WebSocket: Socket }));
+    await page.context().close();
+  } else if (value('join')) {
     const p = await open(value('join') + `&quality=${quality}`, kept[9]); say('invitation', await title(p, 'Odaya katıl')); const t = performance.now(); await p.click('.gkol-go'); await flying(p); say('from the button to flying, ms', Math.round(performance.now() - t));
     await meter(p); await p.waitForTimeout(8000); await panel(p); say('who is here', await names(p)); await press(p, 'Yanına git').catch((e) => say('join somebody', e.message)); await p.waitForTimeout(6000); await p.screenshot({ path: path.join(out, 'guest.png') }); say('together', await measure(p, secs * 1000)); await p.close();
   } else if (value('host')) {
