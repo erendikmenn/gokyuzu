@@ -1,6 +1,6 @@
 // Who flies on the internet's rooms: members (member.js). Asks for an e-mail address and the code sent to it, before the room's own window.
 //
-//   await door(why)   why: said at the start ('member': the session has ended)
+//   await door(why, shown)   why: said at the start ('member': the session has ended); shown(): a window is there (asking the members' side may take seconds)
 //     → { members } signed in | { members: null } where nobody has to be a member (the home network) | null (closed)
 import { NAME_MAX, cleanName } from '../net/names.js';
 import { el } from '../ui/util.js';
@@ -18,12 +18,12 @@ export async function theMembers() {
   return at && (members ||= createMembers(at));
 }
 
-export async function door(why) {
+export async function door(why, shown) {
   let m, trouble = '';
   try { m = await theMembers(); } catch (e) { trouble = whyText(e.why); }
   if (m === null) return { members: null };
   if (m && m.now) { try { if (await m.session()) return { members: m }; why = 'member'; } catch { return { members: m }; } }   // (no line to the members' side: the room server says so at the button)
-  return ask(m, trouble, why);
+  shown?.(); return ask(m, trouble, why);
 }
 
 function ask(m, trouble, why) {

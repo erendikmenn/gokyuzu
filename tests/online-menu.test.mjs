@@ -29,7 +29,7 @@ for (const r of [null, false]) { rooms = r; assert.equal((await open()).button.l
 rooms = true;
 const { box, choice, button } = await open(); assert.equal(button.length, 1); assert.equal(box.querySelector('.gkm-duel').nextElementSibling, button[0]);
 button[0].click(); await settle(); await new Promise((r) => setTimeout(r, 50));
-const dialog = document.body.querySelector('dialog.gkol'); assert.ok(dialog, 'the window of a new room');
+const dialog = document.body.querySelector('dialog.gkol'); assert.ok(dialog, 'the window of a new room'); assert.equal(button[0].textContent, 'Online');
 dialog.querySelector('form').onsubmit({ preventDefault() {} });
 const c = await choice; assert.equal(c.online.room, 'r'.repeat(22), 'the flight has the room'); assert.equal(c.map, 'ist'); assert.ok(c.spawnId && c.aircraftId);
 c.online.leave();

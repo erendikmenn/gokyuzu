@@ -678,13 +678,14 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       b.addEventListener('click', async () => {
         if (closed || shared.modalOpen || wanted) return;
         shared.modalOpen = true;
-        let client = null;
+        // (its code, and asking whether the player is still signed in, may take seconds on a bad connection)
+        let client = null; const wait = setTimeout(() => { b.textContent = $t('Yükleniyor…'); }, 300), shown = () => { clearTimeout(wait); b.textContent = 'Online'; };
         try {
           const { openRoom } = await loadCode(() => import('../online/lobby.js'));
           const a = currentAircraft(), s = currentSpawn();      // (as they are now: the menu went on while the code came)
           if (!a || !s || closed || wanted) return;
-          client = await openRoom({ map: mapId, spawnId: s.id, spawnName: s.name, aircraftId: a.id, aircraftName: a.name, night });
-        } catch (e) { console.warn('[online] menu', e); } finally { shared.modalOpen = false; }
+          client = await openRoom({ map: mapId, spawnId: s.id, spawnName: s.name, aircraftId: a.id, aircraftName: a.name, night, shown });
+        } catch (e) { console.warn('[online] menu', e); } finally { shown(); shared.modalOpen = false; }
         if (client) { fly(client); if (!closed) client.leave(); } else if (!closed) b.focus({ preventScroll: true });
       });
     });

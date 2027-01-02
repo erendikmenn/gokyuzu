@@ -132,7 +132,7 @@ export function createMembers({ url, client, waitMs = WAIT_MS, fetch: get = (...
       deleted = false;
       if (!await members.session()) { if (deleted) return; throw fail('old-code'); }
       const drop = () => ask('DeleteUser', { AccessToken: kept.access }).catch((e) => { if (e.type !== 'UserNotFoundException') throw e; });      // (deleted elsewhere already)
-      try { await drop(); } catch (e) { if (!gone(e)) throw e; if (!await members.session(true)) { if (deleted) return; throw fail('old-code'); } await drop(); }
+      try { await drop(); } catch (e) { if (!gone(e)) throw e; if (!await members.session(true)) { if (deleted) return; throw fail('old-code'); } await drop().catch((x) => { if (gone(x)) keep(null); throw x; }); }      // (refused with a new session too: that one is no good, and signing in again is the way)
       keep(null);
     },
   };

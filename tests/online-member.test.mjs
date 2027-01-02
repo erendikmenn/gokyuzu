@@ -74,6 +74,9 @@ await other.remove(); assert.equal(pool.users.has('ada@mail.example'), false); t
   const c = make({ store: shelf() }); await c.signIn('gul@mail.example'); await c.code(last().code); await c.remove(); await a.remove(); assert.equal(a.now, null, 'deleted elsewhere already: no error'); assert.ok(old);
   for (const [k, hours] of [['x', 2], ['y', 0]]) { const p = make({ store: shelf() }); await p.join(`${k}@mail.example`, 'Gül'); await p.code(last().code); pool.users.delete(`${k}@mail.example`); t += hours * 3600e3; assert.equal(await why(p.remove()), 'nothing', 'nor when the session has run out since'); assert.equal(p.now, null); }
   const d = make({ store: shelf() }); await d.join('z@mail.example', 'Gül'); await d.code(last().code); pool.refresh.clear(); t += 7200e3; assert.equal(await why(d.remove()), 'old-code', 'not deleted: not called so');
+  // refused with a new session too: signed out, so that the window says to sign in again and not that a code is old
+  let no = 0; const e = make({ store: shelf(), fetch: async (u, o) => { if (!o.headers['X-Amz-Target'].endsWith('DeleteUser')) return poolFetch(u, o); no++; return new Response(JSON.stringify({ __type: 'NotAuthorizedException', message: 'Access Token has been revoked' }), { status: 400 }); } });
+  await e.join('w@mail.example', 'Gül'); await e.code(last().code); assert.equal(await why(e.remove()), 'old-code'); assert.equal(no, 2); assert.equal(e.now, null);
 }
 // ---- signed out in one tab while the other renews: out it stays; a tab opened before sees who signed in since
 {
@@ -131,7 +134,7 @@ field('code').value = last().code; await press(); assert.equal(title(), 'Odaya k
 assert.equal(q('input').value, 'Ece'); q('input').value = 'Ece Su'; await press(); const e = await r;
 assert.equal(e.online.players[0].name, 'Ece Su'); assert.equal(sockets[0], 'wss://rooms.example/online'); assert.ok(!('email' in sent[0]) && sent[0].session); e.online.leave();
 // a member is not asked again; an ended session goes to the sign-in, and from there on
-r = openRoom(start); await settle(); assert.equal(title(), 'Oda aç'); assert.doesNotMatch(win().textContent, /ev ağında/);
+let shown = 0; r = openRoom({ ...start, shown: () => { shown++; } }); assert.equal(shown, 0); await settle(); assert.equal(title(), 'Oda aç'); assert.ok(shown, 'the menu hears that its window is there'); assert.doesNotMatch(win().textContent, /ev ağında/);
 const good = pool.refresh.size; assert.ok(good); pool.refresh.clear(); t += 7200e3; sent.length = 0; await press();
 assert.equal(title(), 'Giriş yap'); assert.match(bad(), /süresi doldu/);
 field('email').value = 'yok@mail.example'; await press(); assert.match(bad(), /üyelik yok/);
