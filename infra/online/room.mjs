@@ -60,11 +60,12 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
   // Who was sent away stays away when the room is brought back: everybody inside is told a digest for each and brings them along. A
   // member's number is told to nobody, so nobody can make one up that fits somebody; those that fit nobody are kept apart (`brought`, ten
   // from each member, the first ones they brought), so that they push out none of the owner's (`away`, the oldest first). Whom somebody else
-  // sent away while the owner was gone (`lent`) is told apart and stays away only until the owner is back.
-  const awayMark = (room, member) => sha(room.back.secret, member.id).toString('base64url').slice(0, 16);
+  // sent away while the owner was gone (`lent`) has a digest of another kind, which cannot be passed off as the owner's, and stays away only
+  // until the owner is back. Both are made for this room alone: from another one nobody brings a digest that fits.
+  const awayMark = (room, member, kind = 'away') => sha(kind, room.id, room.back.secret, member.id).toString('base64url').slice(0, 16);
   function isAway(room, member) {
     if (!member) return false;
-    const mark = awayMark(room, member); if (room.away.has(mark) || room.lent.has(mark) || [...room.broughtLent.values()].some((l) => l.includes(mark))) return true;
+    const mark = awayMark(room, member), lent = awayMark(room, member, 'lent'); if (room.away.has(mark) || room.lent.has(lent) || [...room.broughtLent.values()].some((l) => l.includes(lent))) return true;
     for (const marks of room.brought.values()) if (marks.includes(mark)) { room.away = new Set([mark, ...room.away]); return true; }      // (it fits somebody: a true one)
     return false;
   }
@@ -82,7 +83,7 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
   function bringAway(room, old, member, owns) {
     if (!member || !old || typeof old !== 'object' || typeof old.secret !== 'string' || !same(old.secret, room.back.secret)) return;
     const marksOf = (l) => (Array.isArray(l) ? l : []).slice(0, AWAY_TOLD).filter((x) => typeof x === 'string' && AWAY_RE.test(x));
-    const marks = marksOf(old.away).filter((x) => (owns || (!room.lent.has(x) && !room.lifted.has(x))));      // (the owner's word holds, whatever a guest made of it meanwhile)
+    const marks = marksOf(old.away);
     if (owns) room.away = new Set([...marks.filter((x) => !room.away.has(x)).reverse().slice(0, Math.max(0, 200 - room.away.size)), ...room.away]);
     else if (marks.length && !room.brought.has(member.id) && room.brought.size < 200) room.brought.set(member.id, marks);
     const lent = marksOf(old.lent); if (!owns && !room.ownerCame && lent.length && !room.broughtLent.has(member.id) && room.broughtLent.size < 200) room.broughtLent.set(member.id, lent);
@@ -176,7 +177,7 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
         const back = { map: c.map, night: c.night === true, spawn: c.spawn, secret, owner: !m.create ? c.owner : key ? sha(key).toString('base64url') : ownerMark(secret, conn.member) }, made = idOf(back, m.pass);
         if (!m.create && made !== m.room) return no('gone');      // (another password, or none, or another room)
         if (!mayMake(conn)) return no('busy');
-        target = { id: made, ip: conn.ip, map: back.map, night: back.night, spawn: back.spawn, back, places: Array(MAX_PLAYERS).fill(null), emptyAt: now(), owner: m.create ? 0 : -1, unownedTill: m.create ? 0 : now() + HOLD_MS, lock: m.pass ? digest(m.pass, back.secret) : null, wrong: [], tries: new Map(), away: new Set(), brought: new Map(), lent: new Set(), broughtLent: new Map(), lifted: new Set(), ownerCame: false };
+        target = { id: made, ip: conn.ip, map: back.map, night: back.night, spawn: back.spawn, back, places: Array(MAX_PLAYERS).fill(null), emptyAt: now(), owner: m.create ? 0 : -1, unownedTill: m.create ? 0 : now() + HOLD_MS, lock: m.pass ? digest(m.pass, back.secret) : null, wrong: [], tries: new Map(), away: new Set(), brought: new Map(), lent: new Set(), broughtLent: new Map(), ownerCame: false };
         if (key) m.key = key;
         rooms.set(target.id, target); log('open', conn, { map: c.map, reopened: !m.create });
       } else if (!target) return no('gone');
@@ -200,7 +201,7 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
       // (`owns` stays when a page at home that has lost its key takes its place back)
       if (owns) {
         target.owner = place.slot; target.ownerCame = true;
-        if (target.lent.size || target.broughtLent.size) { for (const x of [...target.lent, ...[...target.broughtLent.values()].flat()]) target.lifted.add(x); target.lent.clear(); target.broughtLent.clear(); tellAway(target); }      // (whom somebody else sent away while the owner was gone may come again)
+        if (target.lent.size || target.broughtLent.size) { target.lent.clear(); target.broughtLent.clear(); tellAway(target); }      // (whom somebody else sent away while the owner was gone may come again)
       }      // (whoever opened it has it again, also after a restart)
       room = target; me = place; log('enter', conn, { room: room.id, member: conn.member?.id ?? null, player: me.token, slot: me.slot, name: me.name, aircraft: me.aircraft, mode: me.mode, map: room.map, players: listOf(room).length });
       conn.send(JSON.stringify({ type: 'welcome', room: room.id, token: me.token, slot: me.slot, map: room.map, night: room.night, spawn: room.spawn, players: listOf(room), owner: ownerOf(room), locked: !!room.lock, reopen: room.back, ...(!conn.member && owns && { key: m.key }) }));
@@ -270,7 +271,7 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
           const o = Number.isInteger(m.slot) ? room.places[m.slot] : null;
           if (ownerOf(room) !== me.slot || !o || o === me || o.name !== m.name || !!o.bot !== !!m.bot) return no('wait');      // (somebody else may have that place by now)
           room.places[o.slot] = null; const old = o.conn; o.conn = null; old?.close(4002);
-          if (o.member) { const mark = awayMark(room, { id: o.member }), to = me.owns ? room.away : room.lent; to.delete(mark); to.add(mark); tellAway(room); }
+          if (o.member) { const mark = awayMark(room, { id: o.member }, me.owns ? 'away' : 'lent'), to = me.owns ? room.away : room.lent; to.delete(mark); to.add(mark); tellAway(room); }
           everyone(room); log('away', conn, { bot: !!o.bot });
         } else if (m.type === 'report') {
           if (now() - reportAt < REPORT_MS / 2) return strike();
