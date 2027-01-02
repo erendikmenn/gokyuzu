@@ -14,7 +14,7 @@ const LOST = { 1000: 'çıktı', 1001: 'sayfa kapandı', 1005: 'çıktı', 1006:
 
 /** One row for each line a player had, one for each ten seconds of the server. */
 export function digest(lines) {
-  const sessions = new Map(), server = lines.filter((l) => l.type === 'server'), refused = lines.filter((l) => l.type === 'refused');
+  const sessions = new Map(), server = lines.filter((l) => l.type === 'server'), refused = lines.filter((l) => l.type === 'refused'), full = lines.filter((l) => l.type === 'full').map((l) => l.at);
   for (const l of lines) {
     if (l.type === 'enter') { const s = sessions.get(l.session); if (!s) sessions.set(l.session, { ...l, from: l.at, line: [], report: [], closed: null }); continue; }
     const s = sessions.get(l.session); if (!s) continue;
@@ -33,7 +33,7 @@ export function digest(lines) {
       outMB: Math.round(sum(line('outKB')) / 100) / 10, end: s.closed ? LOST[s.closed.code] || String(s.closed.code) : 'sürüyor',
     };
   });
-  return { rows, server, refused };
+  return { rows, server, refused, full };
 }
 
 const COLS = [['at', 'Zaman (UTC)'], ['room', 'Oda'], ['name', 'Oyuncu'], ['again', 'Geri dönüş'], ['city', 'Şehir'], ['net', 'Sağlayıcı'], ['system', 'Cihaz'], ['browser', 'Tarayıcı'], ['aircraft', 'Uçak'], ['secs', 'Süre, sn'],
@@ -42,13 +42,15 @@ const COLS = [['at', 'Zaman (UTC)'], ['room', 'Oda'], ['name', 'Oyuncu'], ['agai
 const esc = (x) => String(x ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const show = (k, v) => (k === 'at' ? String(v).slice(0, 19).replace('T', ' ') : v ?? '');
 
-export function page({ rows, server, refused }, title) {
+const cutAt = (full) => full.map((t) => `Kayıt ${show('at', t)} (UTC) saatinde doldu, o günün devamı yazılmadı.`);
+
+export function page({ rows, server, refused, full = [] }, title) {
   const num = (k) => server.map((l) => l[k]).filter(Number.isFinite), cell = (k, v) => `<td${typeof v === 'number' ? ' class="n"' : ''}>${esc(show(k, v))}</td>`;
   const facts = [['Giriş', rows.length], ['Oyuncu', new Set(rows.map((r) => r.name)).size], ['Oda', new Set(rows.map((r) => r.room)).size], ['Ping, orta', at(rows.map((r) => r.rtt50).filter(Number.isFinite), 0.5)], ['Geriden, orta', at(rows.map((r) => r.behind50).filter(Number.isFinite), 0.5)], ['Aynı anda en çok bağlantı', most(num('connections'))], ['İşlemci %95', at(num('cpu'), 0.95)], ['Bellek, MB', most(num('memMB'))], ['Adım %95, ms', at(num('step95'), 0.95)], ['En uzun adım, ms', most(num('stepMax'))], ['Giden, MB', Math.round(sum(num('outKB')) / 1000)], ['Geri çevrilen', refused.length]];
   return `<!doctype html><html lang="tr"><meta charset="utf-8"><meta name="robots" content="noindex"><title>${esc(title)}</title><style>
 body{font:14px/1.45 system-ui,sans-serif;margin:24px;color:#16202b;background:#fff}h1{font-size:22px}dl{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}dl div{border:1px solid #d5dde5;border-radius:8px;padding:8px 10px}dt{color:#556472;font-size:12px}dd{margin:0;font-size:20px;font-weight:650}
 .w{overflow-x:auto}table{border-collapse:collapse;white-space:nowrap}th,td{padding:5px 9px;border-bottom:1px solid #e3e9ef;text-align:left}th{position:sticky;top:0;background:#f3f6f9;font-size:12px}.n{text-align:right;font-variant-numeric:tabular-nums}
-</style><h1>${esc(title)}</h1><p>Süreler ms. “Geriden”: öbür uçakların ne kadar geç çizildiğinin tahmini, hattın iki yönü eşit sayılır, eksi değer önde çizildi demektir. “Düzeltme”: gelen her konumun ekrandaki uçağı kaç metre düzelttiği, ölçülen değerdir. Şehirler: <a href="https://db-ip.com">DB-IP</a>.</p><dl>${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v ?? '–')}</dd></div>`).join('')}</dl><h2>Bağlantılar</h2><div class="w"><table><tr>${COLS.map(([, t]) => `<th>${t}</th>`).join('')}</tr>${rows.map((r) => `<tr>${COLS.map(([k]) => cell(k, r[k])).join('')}</tr>`).join('')}</table></div>
+</style><h1>${esc(title)}</h1><p>Süreler ms. “Geriden”: öbür uçakların ne kadar geç çizildiğinin tahmini, hattın iki yönü eşit sayılır, eksi değer önde çizildi demektir. “Düzeltme”: gelen her konumun ekrandaki uçağı kaç metre düzelttiği, ölçülen değerdir. Şehirler: <a href="https://db-ip.com">DB-IP</a>.</p>${cutAt(full).map((t) => `<p><b>${esc(t)}</b></p>`).join('')}<dl>${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v ?? '–')}</dd></div>`).join('')}</dl><h2>Bağlantılar</h2><div class="w"><table><tr>${COLS.map(([, t]) => `<th>${t}</th>`).join('')}</tr>${rows.map((r) => `<tr>${COLS.map(([k]) => cell(k, r[k])).join('')}</tr>`).join('')}</table></div>
 <h2>Sunucu</h2><div class="w"><table><tr>${['Zaman (UTC)', 'Oda', 'Bağlantı', 'İşlemci %', 'Bellek, MB', 'Adım %95', 'En uzun adım', 'En uzun bekleme', 'Gelen, KB', 'Giden, KB'].map((t) => `<th>${t}</th>`).join('')}</tr>${server.slice(-720).map((l) => `<tr>${['at', 'rooms', 'connections', 'cpu', 'memMB', 'step95', 'stepMax', 'loopMax', 'inKB', 'outKB'].map((k) => cell(k, l[k])).join('')}</tr>`).join('')}</table></div></html>`;
 }
 
@@ -58,5 +60,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const days = readdirSync(dir).filter((f) => /^\d{4}-\d\d-\d\d\.jsonl$/.test(f) && f.slice(0, 10) >= value('from', '0') && f.slice(0, 10) <= value('to', '9')).sort();
   const d = digest(days.flatMap((f) => readLines(join(dir, f))));
   if (args.includes('--text')) console.table(d.rows.map(({ name, city, net, system, secs, rttMin, rtt50, rtt95, jitter, behind50, behind95, fps, frameMax, cuts, end }) => ({ name, city, net, system, secs, rttMin, rtt50, rtt95, jitter, behind50, behind95, fps, frameMax, cuts, end })));
+  for (const t of cutAt(d.full)) console.log(t);
   const out = value('out'); if (out) { writeFileSync(out, page(d, `Online ölçümler, ${days[0]?.slice(0, 10) ?? '-'} – ${days.at(-1)?.slice(0, 10) ?? '-'}`), { mode: 0o600 }); console.log(out); }
 }

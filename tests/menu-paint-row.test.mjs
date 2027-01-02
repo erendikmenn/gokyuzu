@@ -12,7 +12,7 @@ try { ({ chromium } = await import('playwright')); browser = await chromium.laun
   if (!/Cannot find package|Executable doesn't exist|npx playwright install/i.test(String(e.message))) throw e;
   console.log('menu-paint-row: SKIP (Playwright Chromium not installed)'); process.exit(0);
 }
-const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), port = 5900 + Math.floor(Math.random() * 90);
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), port = 5901 + Math.floor(Math.random() * 89); // not 5900: macOS Screen Sharing
 const server = spawn(process.execPath, [path.join(REPO, 'tools/serve.mjs'), String(port), '--loopback'], { cwd: REPO, stdio: 'ignore' });
 process.on('exit', () => server.kill());
 const base = `http://127.0.0.1:${port}/`;

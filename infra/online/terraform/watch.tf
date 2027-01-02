@@ -29,7 +29,7 @@ resource "aws_cloudwatch_metric_alarm" "silent" {
 # (boot.sh says so; nothing is said while all is well)
 resource "aws_cloudwatch_metric_alarm" "trouble" {
   alarm_name          = "${var.name}-trouble"
-  alarm_description   = "The room server ended by itself and was started again, so every room was lost, or the measurements could not be put into the bucket. journalctl -u online -u online-minute on the machine says which."
+  alarm_description   = "The room server ended by itself and was started again, so every room was lost, or the measurements could not be put into the bucket, or a new machine could not read those it took back (today's and yesterday's are in the bucket under logs/journal/unread-...). journalctl -u online -u online-minute on the machine says which."
   namespace           = var.name
   metric_name         = "Trouble"
   statistic           = "Sum"
@@ -58,7 +58,7 @@ resource "aws_cloudwatch_metric_alarm" "bounces" {
 # Signing up is closed by now if it was the codes (mail.tf). What may go on is a member who lets their own addresses bounce.
 resource "aws_cloudwatch_metric_alarm" "bounces_many" {
   alarm_name          = "${var.name}-bounces-many"
-  alarm_description   = "More than 4 % of the account's mail comes back, at 5 % Amazon looks at it. If it is the codes, stop all of them by hand: aws sesv2 put-configuration-set-sending-options --configuration-set-name ${var.name}-codes --no-sending-enabled. See docs/arch/online-server.md, Codes that come back."
+  alarm_description   = "More than 4 % of the account's mail comes back, at 5 % Amazon looks at it. If it is the codes, stop all of them by hand: tools/online/signups.mjs close all. See docs/arch/online-server.md, Codes that come back."
   namespace           = "AWS/SES"
   metric_name         = "Reputation.BounceRate"
   statistic           = "Maximum"
@@ -81,6 +81,37 @@ resource "aws_cloudwatch_metric_alarm" "complaints" {
   comparison_operator = "GreaterThanThreshold"
   treat_missing_data  = "ignore"
   alarm_actions       = [aws_sns_topic.warn.arn]
+}
+
+# Spam reports after signing up was closed are about members' own sign-in codes: nothing stops those by itself. At 0.5 % Amazon may stop the mail.
+resource "aws_cloudwatch_metric_alarm" "complaints_many" {
+  alarm_name          = "${var.name}-complaints-many"
+  alarm_description   = "More than 0.3 % of the account's mail is reported as spam, at 0.5 % Amazon may stop it. If it is the codes, stop all of them by hand: tools/online/signups.mjs close all. See docs/arch/online-server.md, Codes that come back."
+  namespace           = "AWS/SES"
+  metric_name         = "Reputation.ComplaintRate"
+  statistic           = "Maximum"
+  period              = 3600
+  evaluation_periods  = 1
+  threshold           = 0.003
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "ignore"
+  alarm_actions       = [aws_sns_topic.warn.arn]
+}
+# Somebody who has codes sent to addresses that exist: nothing comes back, and the account's mails of the day are
+# used up for every project in it. The second one stops all codes by itself, before they are (its name is one stop.mjs knows, mail.tf).
+resource "aws_cloudwatch_metric_alarm" "sends" {
+  for_each            = { sends = { most = 5000, stop = false }, codes-all-sends = { most = 25000, stop = true } }
+  alarm_name          = "${var.name}-${each.key}"
+  alarm_description   = each.value.stop ? "The account sent more than 25,000 mails in a day: no code is sent any more, so members cannot sign in (whoever is signed in stays so). See docs/arch/online-server.md, Who may sign up." : "The account sent more than 5,000 mails in a day. If it is the codes: tools/online/signups.mjs close, and if they go on, close all. See docs/arch/online-server.md, Who may sign up."
+  namespace           = "AWS/SES"
+  metric_name         = "Send"
+  statistic           = "Sum"
+  period              = 86400
+  evaluation_periods  = 1
+  threshold           = each.value.most
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = concat(each.value.stop ? [aws_lambda_function.mail["stop"].arn] : [], [aws_sns_topic.warn.arn])
 }
 
 # The budget below sees nothing until the tag is counted. It can be switched on only when the billing side has heard of it, up to a day

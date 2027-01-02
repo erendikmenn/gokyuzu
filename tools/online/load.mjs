@@ -12,7 +12,8 @@ import { createBot } from './bots.mjs';
 
 const args = process.argv.slice(2), value = (n, d) => { const i = args.indexOf(`--${n}`); return i < 0 ? d : args[i + 1]; }, secs = Number(value('secs', 20)), port = Number(value('port', 8081)), steps = value('rooms', '1,2,4,7,10').split(',').map(Number);
 const logs = mkdtempSync(join(tmpdir(), 'online-load-')), SITE = 'https://load.example', wait = (ms) => new Promise((r) => setTimeout(r, ms)), at = (a, p) => { const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(s.length * p))]; };
-const server = spawn(process.execPath, [args[0]], { env: { PATH: process.env.PATH, PORT: String(port), ORIGINS: SITE, OPEN: '1', ROOMS: String(Math.max(...steps)), LOG_DIR: logs }, stdio: ['ignore', 'pipe', 'inherit'] }); await once(server.stdout, 'data');
+// (ended with this program, also when that is killed: the line between them closes then)
+const server = spawn(process.execPath, ['--import', `data:text/javascript,${encodeURIComponent("process.on('disconnect', () => process.exit()); process.channel.unref();")}`, args[0]], { env: { PATH: process.env.PATH, PORT: String(port), ORIGINS: SITE, OPEN: '1', ROOMS: String(Math.max(...steps)), LOG_DIR: logs }, stdio: ['ignore', 'pipe', 'inherit', 'ipc'] }); await once(server.stdout, 'data');
 const rooms = [];
 try {
   for (const n of steps) {

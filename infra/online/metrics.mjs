@@ -6,12 +6,12 @@
 //
 // An address is never written. The names are: a file is deleted after `keepDays` days, and what is left of it is a line in
 // summary.jsonl without names, sessions or rooms.
-import { appendFile, createReadStream, mkdirSync, readdirSync, readFileSync, appendFileSync, unlinkSync } from 'node:fs';
+import { appendFile, createReadStream, mkdirSync, readdirSync, readFileSync, appendFileSync, statSync, unlinkSync } from 'node:fs';
 import { randomBytes, createHash } from 'node:crypto';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { join } from 'node:path';
 
-export const KEEP_DAYS = 30, LINE_MS = 10000, TIDY_MS = 3600000, LOOP_MS = 10, REFUSED = 20;
+export const KEEP_DAYS = 30, LINE_MS = 10000, TIDY_MS = 3600000, LOOP_MS = 10, REFUSED = 20, DAY_MAX = 450e6;
 const FILE = /^(\d{4}-\d\d-\d\d)\.jsonl$/;
 export const at = (list, p) => { if (!list.length) return null; const s = [...list].sort((a, b) => a - b); return Math.round(s[Math.min(s.length - 1, Math.floor(s.length * p))] * 100) / 100; };
 
@@ -48,12 +48,12 @@ const turn = () => new Promise((done) => { setImmediate(done); });
 
 const RTTS = 200;      // of one line between two of its lines in the file
 
-export function createLog({ dir, place = () => null, keepDays = KEEP_DAYS, now = () => new Date(), everyMs = LINE_MS, write = null }) {
+export function createLog({ dir, place = () => null, keepDays = KEEP_DAYS, now = () => new Date(), everyMs = LINE_MS, dayMax = DAY_MAX, write = null }) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const conns = new Map(), steps = [], delay = monitorEventLoopDelay({ resolution: LOOP_MS }); delay.enable();
   // (a room's id is its invitation and a player's token its place: whoever reads the file must not be able to walk in)
   const short = (id) => createHash('sha256').update(id).digest('base64url').slice(0, 8);
-  let day = '', queue = '', busy = false, rooms = 0, connections = 0, cpu = process.cpuUsage(), since = performance.now();
+  let day = '', size = 0, queue = '', busy = false, rooms = 0, connections = 0, cpu = process.cpuUsage(), since = performance.now();
   const total = { in: 0, out: 0 };
   function flush() {
     if (busy || !queue) return;
@@ -63,8 +63,11 @@ export function createLog({ dir, place = () => null, keepDays = KEEP_DAYS, now =
   function put(line) {
     const t = now(), d = t.toISOString().slice(0, 10);
     if (write) { write({ at: t.toISOString(), ...line }); return; }
-    if (d !== day) { if (queue) { try { appendFileSync(join(dir, `${day}.jsonl`), queue, { mode: 0o600 }); } catch (e) { console.error('[online] log:', e.message); } queue = ''; } day = d; }
-    if (queue.length < 4e6) queue += `${JSON.stringify({ at: t.toISOString(), ...line })}\n`;      // (a full disk never fills the memory too)
+    if (d !== day) { if (queue) { try { appendFileSync(join(dir, `${day}.jsonl`), queue, { mode: 0o600 }); } catch (e) { console.error('[online] log:', e.message); } queue = ''; } day = d; size = 0; try { size = statSync(join(dir, `${day}.jsonl`)).size; } catch { /* a new day */ } }
+    if (size >= dayMax || queue.length >= 4e6) return;      // (a full disk never fills the memory too; thirty days of somebody who does this all day never fill the disk)
+    let text = `${JSON.stringify({ at: t.toISOString(), ...line })}\n`; size += Buffer.byteLength(text);
+    if (size >= dayMax) text += `${JSON.stringify({ at: t.toISOString(), type: 'full' })}\n`;
+    queue += text;
   }
   /** Files past their time leave one line without names, and are gone also when that line cannot be made. A little at a time: flights go on meanwhile. */
   let tidying = false;
@@ -103,8 +106,8 @@ export function createLog({ dir, place = () => null, keepDays = KEEP_DAYS, now =
   }
   const clock = setInterval(everyone, everyMs), writing = setInterval(flush, 1000), cleaning = setInterval(tidy, TIDY_MS); for (const t of [clock, writing, cleaning]) t.unref();
   const ready = write ? null : tidy();
-  const refused = new Map(); let minute = -1;      // address → how often in this minute (in memory only): somebody who keeps knocking does not fill the disk
-  const knocks = (ip) => { const m = Math.floor(performance.now() / 60000); if (m !== minute) { minute = m; refused.clear(); } const n = (refused.get(ip) || 0) + 1; if (refused.size < 10000) refused.set(ip, n); return n; };
+  const refused = new Map(); let minute = -1;      // address → how often it was turned away or put out in this minute (in memory only): somebody who keeps knocking does not fill the disk
+  const knocks = (ip) => { const m = Math.floor(performance.now() / 60000); if (m !== minute) { minute = m; refused.clear(); } const n = (refused.get(ip) || 0) + 1; if (n === 1 && refused.size >= 10000) return Infinity; refused.set(ip, n); return n; };
   function gone(conn, c, code) { line(c, conn); conns.delete(conn); if (c.inside) put({ type: 'closed', session: c.session, code, secs: Math.round((performance.now() - c.since) / 1000) }); }
 
   return {
@@ -117,7 +120,7 @@ export function createLog({ dir, place = () => null, keepDays = KEEP_DAYS, now =
     event(type, conn, details) {
       const c = conns.get(conn); if (!c) return;
       if (type === 'enter') { c.inside = true; details = { ...details, room: short(details.room), player: short(details.player), ...c.from }; }
-      if (type === 'refused' && knocks(conn.ip) > REFUSED) return;
+      if ((type === 'refused' || type === 'struck') && knocks(conn.ip) > REFUSED) return;
       if (type === 'refused') details = { ...details, ...c.from };
       put({ type, session: c.session, ...details });
     },

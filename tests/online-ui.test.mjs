@@ -28,7 +28,7 @@ globalThis.WebSocket = class {
 const { openRoom, enterRoom } = await import('../src/online/lobby.js'), { whyText } = await import('../src/online/words.js');
 const win = () => document.body.querySelector('dialog'), q = (s) => win().querySelector(s), text = () => win().textContent, bad = () => q('.gkol-bad').textContent;
 const press = () => { sent.length = 0; q('form').onsubmit({ preventDefault() {} }); };
-const start = { map: 'ist', spawnId: 'x', spawnName: 'Boğaz', aircraftId: 'f16', aircraftName: 'F-16C', night: false };
+const start = () => ({ map: 'ist', spawnId: 'x', spawnName: 'Boğaz', aircraftId: 'f16', aircraftName: 'F-16C', night: false });
 
 // ---- opening a room: only the home network, who sees what, nobody can fire
 let r = openRoom(start);
@@ -47,7 +47,7 @@ let client = await r; assert.equal(client.room, ROOM); assert.equal(win(), null)
   key(document.body); assert.equal(kept, 1, 'Tab with nothing focused does not leave for the menu'); key(q('input')); assert.equal(kept, 1);
   q('.gkol-x').onclick(); assert.equal(await r, null); assert.equal(keys.size, 0); Object.assign(globalThis, { addEventListener: on, removeEventListener: off });
 }
-r = openRoom({ ...start, map: 'world' }); assert.match(bad(), /Dünya haritasında online uçuş henüz yok/); press(); assert.equal(await r, null); assert.deepEqual(sent, []);
+r = openRoom(() => ({ ...start(), map: 'world' })); assert.match(bad(), /Dünya haritasında online uçuş henüz yok/); press(); assert.equal(await r, null); assert.deepEqual(sent, []);
 // the server says no: told at the button, the window stays; closed while it connects: the place is given back
 r = openRoom(start); refuse = 'busy'; press(); await settle(); assert.equal(bad(), whyText('busy')); assert.equal(q('.gkol-go').disabled, false); refuse = null;
 hold = true; press(); await settle(); const line = WebSocket.last, wish = sent[0]; q('.gkol-x').onclick(); assert.equal(await r, null); hold = false; line.welcome(wish); await settle(); assert.equal(sent.at(-1).type, 'leave', 'nobody is left behind in the room');

@@ -675,17 +675,22 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       const b = el('button', 'gkm-duel gkm-online', null, 'Online');
       b.type = 'button'; b.setAttribute('aria-haspopup', 'dialog');
       duelBtn.after(b);
+      let coming = false;
       b.addEventListener('click', async () => {
-        if (closed || shared.modalOpen || wanted) return;
-        shared.modalOpen = true;
-        let client = null;
+        if (closed || shared.modalOpen || wanted || coming) return;
+        // (its code, and asking whether the player is still signed in, may take seconds on a bad connection: the menu goes on meanwhile,
+        // what is chosen by then counts, and whoever has started something else or opened another window gets none of this)
+        coming = true; let client = null, opened = false, failed = false;
+        const wait = setTimeout(() => { b.textContent = $t('Yükleniyor…'); }, 300);
+        const shown = () => { clearTimeout(wait); b.textContent = 'Online'; if (!opened && (closed || shared.modalOpen || wanted || !currentAircraft() || !currentSpawn())) return false; return shared.modalOpen = opened = true; };
+        const now = () => { const a = currentAircraft(), s = currentSpawn(); return { map: mapId, spawnId: s?.id, spawnName: s?.name, aircraftId: a?.id, aircraftName: a?.name, night }; };
         try {
           const { openRoom } = await loadCode(() => import('../online/lobby.js'));
-          const a = currentAircraft(), s = currentSpawn();      // (as they are now: the menu went on while the code came)
-          if (!a || !s || closed || wanted) return;
-          client = await openRoom({ map: mapId, spawnId: s.id, spawnName: s.name, aircraftId: a.id, aircraftName: a.name, night });
-        } catch (e) { console.warn('[online] menu', e); } finally { shared.modalOpen = false; }
-        if (client) { fly(client); if (!closed) client.leave(); } else if (!closed) b.focus({ preventScroll: true });
+          client = await openRoom(now, '', shown);
+        } catch (e) { console.warn('[online] menu', e); failed = true; } finally { clearTimeout(wait); coming = false; b.textContent = failed ? $t('Tekrar dene') : 'Online'; if (opened) shared.modalOpen = false; }
+        const before = closed; if (client && !before) fly(client);
+        if (client && (before || !closed)) client.leave();      // (nobody flies in it)
+        if (opened && !closed) b.focus({ preventScroll: true });
       });
     });
     const ctrlBtn = el('button', 'gkm-ctrl-btn', topR);
