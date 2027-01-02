@@ -11,7 +11,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { cleanName } from '../../src/net/names.js';
 import { sharedLoad } from '../../src/weapons/carry.js';
 import { VERSION, MAX_PLAYERS, HOLD_MS, MODES, ROOM_MAPS, AIRCRAFT, ROOM_RE, TEAMS, STATE, STATES, PING, RECORD, FLAG, LINES_MS, REPORT_MS, REPORT, PASS_MIN, PASS_MAX, isTarget, readState } from '../../src/online/protocol.js';
-import { botHome, botRecords, createBot, groundOf } from './bot.mjs';
+import { FAR, botHome, botRecords, createBot, groundOf } from './bot.mjs';
 
 export const LIMITS = {
   rooms: 100, roomsPerIp: 10, roomsPerMember: 3, roomsPerIpMs: 600000, passTries: 5, passTriesAll: 40, passMs: 60000, markMs: 1000, botMarkMs: 4000,   // rooms at once; made from one address, by one member in ten minutes
@@ -58,8 +58,8 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
     return (bot ? all || people : people || all) < 0 ? 'red' : 'blue';
   }
   function setTeams(room, on) {
-    room.teams = on; for (const p of room.places) if (p) p.team = null;
-    if (on) for (const bot of [false, true]) for (const p of room.places) if (p && !!p.bot === bot) p.team = teamFor(room, bot);
+    room.teams = on; for (const p of room.places) if (p) { p.side = p.team || p.side; p.team = on ? p.side || null : null; }      // (made again: everybody where they were)
+    if (on) for (const bot of [false, true]) for (const p of room.places) if (p && !p.team && !!p.bot === bot) p.team = teamFor(room, bot);
     const { teams, ...back } = room.back; room.back = { ...back, ...(on && { teams: true }) }; tell(room, { type: 'reopen', reopen: room.back });      // (brought back after a restart it has them again)
   }
   /** What the bots see: everybody who is in the air. */
@@ -285,7 +285,9 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
           if (slot < 0) return no('full');
           if (!home) return strike();
           const taken = new Set(room.places.map((p) => p?.name)); let n = 1; while (taken.has(`Bot ${n}`)) n++;
-          room.places[slot] = { slot, token: newId(), bot: createBot({ aircraft: m.aircraft, home, place: slot, random }), team: room.teams ? (TEAMS.includes(m.team) ? m.team : teamFor(room, true)) : null, name: `Bot ${n}`, aircraft: m.aircraft, mode: 'unarmed', stores: '', pending: [], last: null, conn: null, member: null, mark: null, markAt: 0 };
+          const bot = createBot({ aircraft: m.aircraft, home, place: slot, random }), known = room.ground[0];
+          if (known && Math.hypot(home.x - known.x, home.z - known.z) > FAR * known.half) bot.past = known;      // (the owner has flown on: it waits for the new ground on its circle)
+          room.places[slot] = { slot, token: newId(), bot, team: room.teams ? (TEAMS.includes(m.team) ? m.team : teamFor(room, true)) : null, name: `Bot ${n}`, aircraft: m.aircraft, mode: 'unarmed', stores: '', pending: [], last: null, conn: null, member: null, mark: null, markAt: 0 };
           everyone(room); log('bot', conn, { aircraft: m.aircraft, players: listOf(room).length });
         } else if (m.type === 'ground') {      // (from the owner's page, for the bots)
           if (ownerOf(room) !== me.slot) return;

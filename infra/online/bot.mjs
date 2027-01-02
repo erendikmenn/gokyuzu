@@ -13,6 +13,7 @@
 import { FLAG, GROUND, RECORD, SEND_HZ, writeState } from '../../src/online/protocol.js';
 
 const G = 9.81, DT = 1 / SEND_HZ, CLEAR = 450;      // m over the highest ground: a building further off may not be known
+export const FAR = 2.2;                              // of the measured square's half: further off than this it starts anew near the middle
 const SLOPE = 0.25;                                 // how steep the lowest height a bot may fly at rises at most: always less than it can climb
 const JET = { slow: 150, fast: 320, g: 7, roll: 3.2, climb: 0.7, roof: 11000 };
 const KIND = { f4: { ...JET, g: 6, roll: 2.4 }, nf5: { ...JET, g: 6, fast: 290 }, uh60: { slow: 35, fast: 75, g: 1.7, roll: 0.9, climb: 0.42, roof: 3500, calm: true } };
@@ -55,7 +56,7 @@ export function createBot({ aircraft, home, place = 0, random = Math.random }) {
   const s = { kind, home, random, side, on: null, due: NaN, count: 0, epoch: Math.floor(random() * 256), secs: 0,
     bold: random(), g: kind.calm ? kind.g : kind.g * r(0.65, 1), likes: r(-250, 900), pace: r(0.25, 0.75), gap: r(260, 620), patience: r(11, 24), rest: 0, sway: r(0, 7), escort: random() < 0.4,
     x: home.x + home.radius * Math.cos(a), y: home.y, z: home.z + home.radius * Math.sin(a), dx: -Math.sin(a), dy: 0, dz: Math.cos(a), v: 0, bank: 0, rolling: 0, lift: G, show: 0,
-    does: null, free: false, look: 0, till: 0, goal: null, speed: 0, hard: 0.5 };
+    does: null, free: false, past: null, look: 0, till: 0, goal: null, speed: 0, hard: 0.5 };
   s.v = s.speed = kind.slow + (kind.fast - kind.slow) * s.pace;
   return s;
 }
@@ -90,6 +91,7 @@ function wander(s, sky, me) {
 }
 function think(s, sky, me) {
   const others = sky.all.filter((o) => o.slot !== me.slot), foe = (o) => o.found && !(sky.teams && o.team === me.team), foes = others.filter(foe), mates = sky.teams ? others.filter((o) => o.team === me.team) : [];
+  const free = (x) => sky.all.filter((b) => b.bot && b.slot !== me.slot && b.on === x.slot).length < 2;      // (never more than two after the same player)
   const g = sky.ground[0], left = s.till - s.secs, inside = (o) => flat(o, g) < g.half * 0.8;
   if (flat(s, g) > g.half * (s.kind.calm ? 0.65 : 0.85)) { if (s.does !== 'back') start(s, 'back', 60, { speed: s.kind.fast * 0.85, hard: 0.7 }); return; }
   if (s.does === 'back' && flat(s, g) > g.half * 0.55) return;
@@ -98,17 +100,16 @@ function think(s, sky, me) {
   if (s.kind.calm) { if (s.does !== 'wander' || left <= 0 || flat(s, s.to) < 1200) wander(s, sky, me); return; }
   // somebody behind: the careful see it from further away
   const on = foes.filter((o) => behind(o, me, 4200 - 1800 * s.bold)).sort((a, b) => away(a, s) - away(b, s))[0];
-  if (s.does === 'flee') { if (left > 0) return; if (on && s.random() < 0.75) { flee(s, sky, on); return; } if (on || foes.some((o) => o.slot === s.from)) { const o = on || foes.find((x) => x.slot === s.from); if (s.random() < s.bold) { hunt(s, o); return; } } s.does = null; }
+  if (s.does === 'flee') { if (left > 0) return; if (on && s.random() < 0.75) { flee(s, sky, on); return; } if (on || foes.some((o) => o.slot === s.from)) { const o = on || foes.find((x) => x.slot === s.from); if (s.random() < s.bold && free(o)) { hunt(s, o); return; } } s.does = null; }
   else if (on && s.does !== 'leave') { flee(s, sky, on); return; }
   // a team mate with somebody behind them comes before everything of one's own
-  const help = foes.find((o) => inside(o) && o.on !== me.slot && mates.some((m) => m.found && behind(o, m, 3000)) && !mates.some((m) => m.bot && m.on === o.slot && m.slot < me.slot));
+  const help = foes.find((o) => inside(o) && o.on !== me.slot && free(o) && mates.some((m) => m.found && behind(o, m, 3000)) && !mates.some((m) => m.bot && m.on === o.slot && m.slot < me.slot));
   if (help && s.on !== help.slot && away(help, s) < 12000 && s.does !== 'leave') { hunt(s, help); return; }
   if (s.does === 'hunt') { const o = foes.find((x) => x.slot === s.on); if (o && inside(o) && left > 0) return; s.rest = s.secs + 6 + r(s, 4, 34) * (1.1 - s.bold); start(s, 'leave', r(s, 5, 9), { turn: s.random() < 0.5 ? -1 : 1, up: s.y > level(s, sky) + 200 ? r(s, -0.5, -0.1) : r(s, 0, 0.4), speed: s.kind.fast * r(s, 0.75, 1), hard: 0.8 }); return; }
   if (s.does === 'leave' && left > 0) return;
   const lead = s.escort && mates.find((m) => !m.bot && m.found && inside(m));
   if (foes.length && s.secs > s.rest && (s.does === null || left <= 0 || s.random() < 0.08 + 0.25 * s.bold)) {
-    // (never more than two after the same player)
-    const o = foes.filter((x) => inside(x) && away(x, s) < (lead ? 5000 : 15000) && sky.all.filter((b) => b.bot && b.slot !== me.slot && b.on === x.slot).length < 2).map((x) => [x, away(x, s) * r(s, 0.6, 1.5) * (x.bot ? 1.5 : 1) ]).sort((a, b) => a[1] - b[1])[0];
+    const o = foes.filter((x) => inside(x) && away(x, s) < (lead ? 5000 : 15000) && free(x)).map((x) => [x, away(x, s) * r(s, 0.6, 1.5) * (x.bot ? 1.5 : 1) ]).sort((a, b) => a[1] - b[1])[0];
     if (o && s.random() < 0.35 + 0.6 * s.bold) { hunt(s, o[0]); return; }
   }
   if (lead) { if (s.does !== 'beside' || s.lead !== lead.slot || left <= 0) { const taken = mates.filter((m) => m.bot && m.slot < me.slot).length; start(s, 'beside', 40, { lead: lead.slot, right: (taken % 2 ? -1 : 1) * (90 + 55 * Math.floor(taken / 2)), back: 70 + 60 * Math.floor(taken / 2), hard: 0.8 }); } return; }
@@ -200,13 +201,14 @@ function attitude(s) {
 }
 /** Everybody is somewhere else by now (the owner flew to another city): there again, as somebody who starts anew. */
 function follow(s, sky) {
-  const g = sky.ground[0]; if (!g || flat(s, g) < 2.2 * g.half) return;
+  const g = sky.ground[0]; if (!g || flat(s, g) < FAR * g.half) return;
   const a = r(s, 0, 2 * Math.PI), d = g.half * 0.35; s.x = g.x + d * Math.cos(a); s.z = g.z + d * Math.sin(a); s.dx = -Math.cos(a); s.dz = -Math.sin(a); s.dy = s.bank = s.rolling = s.show = 0; s.lift = G;
   s.y = Math.min(s.kind.roof, floorAt(sky.ground, s.x, s.z) + 400); s.epoch = (s.epoch + 1) & 255; s.does = s.to = null; s.on = null; s.free = true;
 }
 export function botRecords(s, slot, t, most, sky) {
   const out = [], me = sky.all.find((o) => o.slot === slot), every = 1000 / SEND_HZ;
-  s.slot = slot; if (!(t - s.due < 200)) s.due = t;      // (the first one, or nobody was there to see it)
+  if (s.past && s.past === sky.ground[0]) sky = { ...sky, ground: [] };      // (that ground is somewhere else: the one where this bot is has not come yet)
+  s.slot = slot; if (!(t - s.due < 200)) { if (s.count) s.epoch = (s.epoch + 1) & 255; s.due = t; }      // (the first one, or nobody was there to see it)
   for (; s.due <= t && out.length < most; s.due += every) {
     follow(s, sky);
     s.free ||= sky.ground.length > 0 && s.y >= floorAt(sky.ground, s.x, s.z); if (s.free && s.secs >= s.look) { s.look = s.secs + r(s, 0.25, 0.45); think(s, sky, me); }

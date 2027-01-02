@@ -77,8 +77,8 @@ export const MODE_TEXT = {
 };
 /** The two teams of a room that has them. */
 export const TEAM_TEXT = {
-  blue: { short: () => $t('Mavi'), long: () => $t('Mavi takım'), bot: () => $t('Maviye bot ekle'), move: () => $t('Maviye al') },
-  red: { short: () => $t('Kırmızı'), long: () => $t('Kırmızı takım'), bot: () => $t('Kırmızıya bot ekle'), move: () => $t('Kırmızıya al') },
+  blue: { letter: () => $t('M'), short: () => $t('Mavi'), long: () => $t('Mavi takım'), bot: () => $t('Maviye bot ekle'), move: () => $t('Maviye al') },
+  red: { letter: () => $t('K'), short: () => $t('Kırmızı'), long: () => $t('Kırmızı takım'), bot: () => $t('Kırmızıya bot ekle'), move: () => $t('Kırmızıya al') },
 };
 export function modeButtons(parent, className, pick) {
   const group = el('div', className, parent); group.setAttribute('role', 'group'); group.setAttribute('aria-label', $t('Uçuş türü'));

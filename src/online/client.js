@@ -6,7 +6,7 @@
 //   client.send(state)  client.setMode(mode)  client.setStores(text)  client.leave()      (text: src/weapons/carry.js; '' for nothing)
 //   client.mark(slot | null)  client.addBot({ aircraft, x, z, y, radius, team })  client.sendAway(player)    (the last two: the owner's)
 //   client.setTeams(on)  client.setTeam(team, player)  client.ground(measured)      (the owner's, but for one's own team: no player given)
-//   client.teams                            whether the room has teams: then every player has a team, 'blue' | 'red'
+//   client.teams                            whether the room has teams (null: this server knows none): then every player has a team, 'blue' | 'red'
 //   client.owner, client.locked             whose room it is (slot), and whether it has a password
 //   await client.again()                    after 'over': into the same room once more, under the same flight; rejects with { why }
 //   client.on('players' | 'states' | 'link' | 'lines' | 'rtt' | 'refused', fn)      link: 'on' | 'off' (trying again) | 'over' (client.why)
@@ -126,14 +126,14 @@ export function createClient({ url, WebSocket: Socket = globalThis.WebSocket, an
   function text(m) {
     if (m.type === 'welcome') {
       client.latest.clear();
-      Object.assign(client, { room: m.room, slot: m.slot, players: m.players, owner: m.owner ?? -1, locked: !!m.locked, teams: !!m.teams });
+      Object.assign(client, { room: m.room, slot: m.slot, players: m.players, owner: m.owner ?? -1, locked: !!m.locked, teams: m.teams ?? null });
       clearTimeout(late); tries = 0; renewed = false;
       me = { ...me, room: m.room, token: m.token, create: undefined, reopen: m.reopen, key: m.key || me.key };
       if (m.key) mine(m.room, m.key);
       remember({ room: m.room, token: m.token, name: me.name, mode: me.mode, aircraft: me.aircraft, pass: me.pass, shown: client.players.find((p) => p.slot === client.slot)?.name });
       setLink('on'); waiting?.(m); say('players', m.players);
     } else if (m.type === 'players') {
-      client.players = m.players; client.owner = m.owner ?? -1; client.teams = !!m.teams; for (const slot of client.latest.keys()) if (!m.players.some((p) => p.slot === slot)) client.latest.delete(slot);
+      client.players = m.players; client.owner = m.owner ?? -1; client.teams = m.teams ?? null; for (const slot of client.latest.keys()) if (!m.players.some((p) => p.slot === slot)) client.latest.delete(slot);
       const mine = m.players.find((p) => p.slot === client.slot);
       me.team = mine?.team;      // (told again when the room is brought back)
       if (mine && mine.mode !== me.mode) { me.mode = mine.mode; remember({ room: me.room, token: me.token, name: me.name, mode: me.mode, aircraft: me.aircraft, pass: me.pass, shown: client.players.find((p) => p.slot === client.slot)?.name }); }

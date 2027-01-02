@@ -14,9 +14,11 @@ function measured(height, x = 0, z = 0) { const g = createGround({ getGroundHeig
   let clock = 0, asked = 0; const g = createGround({ getGroundHeight: (x, z) => { asked++; clock += 0.01; return x > 4000 && x < 4200 && z > 0 && z < 200 ? 1234 : -3; } }, () => clock);
   let frames = 0, m; while (!(m = g.tick(100, 50, 0))) { assert.ok(asked <= (frames + 1) * 96, 'a little each frame'); frames++; } assert.ok(frames > 100);
   const h = Buffer.from(m.h, 'base64'); assert.equal(h.length, GROUND.n ** 2); assert.equal(Math.max(...h) * GROUND.unit, 1250); assert.ok(h.filter((v) => v).length <= 4); assert.ok(JSON.stringify({ type: 'ground', ...m }).length < LIMITS.textBytes, 'fits into a message');
-  asked = 0; assert.equal(g.tick(3000, 50, 10), null); assert.equal(asked, 0, 'near enough'); for (let i = 0; i < 2000; i++) assert.equal(g.tick(3000, 50, 61), null, 'the same ground is not told again'); assert.ok(asked > 0);
-  for (let i = 0; i < 2000 && !(m = g.tick(9000, 50, 62)); i++); assert.equal(m.x, 9000);
-  g.again(); for (m = null; !(m = g.tick(9000, 50, 63));); assert.ok(m, 'all of it again for a server that was started again');
+  asked = 0; assert.equal(g.tick(3000, 50, 4), null); assert.equal(asked, 0, 'near enough'); const over = (now) => { asked = 0; for (let i = 0; i < 2000; i++) assert.equal(g.tick(3000, 50, now), null, 'the same ground is not told again'); return asked > 0; };
+  assert.deepEqual([over(6), over(12), over(22), over(40), over(83)], [true, false, true, false, true], 'again soon after a new place, when finer ground has come, then once a minute');
+  for (let i = 0; i < 2000 && !(m = g.tick(9000, 50, 84)); i++); assert.equal(m.x, 9000);
+  g.again(); for (m = null; !(m = g.tick(9000, 50, 85));); assert.ok(m, 'all of it again for a server that was started again'); assert.equal(g.at.x, 9000);
+  const near = Buffer.from(m.h, 'base64'); g.again(); for (m = null; !(m = g.tick(9000, 50, 86, true));); assert.equal(Buffer.from(m.h, 'base64')[0] - near[0], 12, 'higher where only the coarse ground is known');
 }
 assert.equal(groundOf({ x: 0, z: 0, cell: 1000, h: 'AAAA' }, LIMITS), null); assert.equal(groundOf({ x: NaN, z: 0, cell: 1000, h: '' }, LIMITS), null); assert.equal(groundOf({ x: 0, z: 0, cell: 1000 }, LIMITS), null);
 
@@ -67,6 +69,9 @@ for (const seed of [1, 2, 3]) {
   const r = s.records[0].at(-1); assert.notEqual(r.epoch, was); assert.ok(Math.abs(r.pos.x - 300000) < 15000); assert.ok(r.pos.y > 1300);
 }
 
+// ---- the server stood still for a moment: a new start for the eye, no jump along the way
+{ const s = sky(() => 0, ['f16'], { seed: 1 }); s.fly(3); const was = s.records[0].at(-1).epoch; s.t += 300; s.fly(1); assert.notEqual(s.records[0].at(-1).epoch, was); }
+
 // ---- in a room: teams, made with it or later; who may change what; back after a restart
 let t = 1000, rooms = createRooms({ now: () => t, random: dice(9) });
 function player(name, more = {}) {
@@ -83,6 +88,7 @@ const create = { map: 'ist', night: false, spawn: 'x' }, ring = { type: 'bot', a
   b.say({ type: 'team', team: 'blue' }); assert.deepEqual(a.teams(), ['blue', 'blue', 'blue', 'red']); b.say({ type: 'team', team: 'red', slot: 0, name: 'Ada' }); assert.equal(a.teams()[0], 'blue', 'nobody moves somebody else'); a.say({ type: 'team', team: 'red', slot: 2, name: 'Bot 9' }); assert.equal(a.teams()[2], 'blue', 'not whoever is there by now');
   a.say({ type: 'team', team: 'red', slot: 2, name: 'Bot 1' }); assert.deepEqual(a.teams(), ['blue', 'blue', 'red', 'red']); a.say({ ...ring, team: 'blue' }); a.say({ ...ring, team: 'green' }); assert.deepEqual(a.teams(), ['blue', 'blue', 'red', 'red', 'blue', 'red']);
   const c = player('Cem'); c.enter({ room: w.room }); assert.equal(c.teams()[6], 'red', 'where fewer people are'); const n = a.texts.length; a.say({ type: 'team', team: 'blue' }); a.say({ type: 'teams', on: true }); assert.equal(a.texts.length, n, 'the same again: nobody is told');
+  { const were = a.teams(); a.say({ type: 'teams', on: false }); a.say({ type: 'teams', on: true }); assert.deepEqual(a.teams(), were, 'made again: everybody where they were'); }
   // full: a person takes the place of a bot of the team they come to
   a.say({ ...ring, team: 'blue' }); assert.equal(a.teams().length, 8); const d = player('Derya'), dw = d.enter({ room: w.room }); assert.equal(dw.slot, 5); assert.equal(d.teams()[5], 'red');
   // the server is started again: the first one back brings the teams along, and everybody is in theirs
@@ -99,5 +105,8 @@ const create = { map: 'ist', night: false, spawn: 'x' }, ring = { type: 'bot', a
   const marks = a.texts.filter((m) => m.type === 'players').length; secs(30); assert.ok(a.texts.filter((m) => m.type === 'players').length - marks <= 8, 'told at most every four seconds');
   t += 3000; a.say({ type: 'mode', mode: 'ghost' }); secs(6); assert.equal(a.last('players').players[1].mark, null, 'never a ghost'); t += 3000; a.say({ type: 'mode', mode: 'armed' });
   secs(8, () => ({ flags: FLAG.ground })); assert.equal(a.last('players').players[1].mark, null, 'nor anybody on the ground');
+  // the owner has flown far away and asks for one more there: it is there at once, and does not come from the old place
+  a.say({ ...ring, x: 400000 }); b.seen.length = 0; secs(1); const far = b.seen.filter((s) => s.slot === 3); assert.ok(far.length > 30 && far.every((s) => Math.abs(s.pos.x - 400000) < 3000)); const old = b.seen.filter((s) => s.slot === 1); assert.ok(old.length > 30 && old.every((s) => Math.abs(s.pos.x) < 40000), 'the first one flies on where it is');
+  t += 5000; a.say({ ...ground, x: 400000 }); b.seen.length = 0; secs(40); assert.ok(b.seen.slice(-20).every((s) => s.slot === 0 || Math.abs(s.pos.x - 400000) < 40000), 'both there, once the ground has come');
 }
 console.log('online-bots ok');

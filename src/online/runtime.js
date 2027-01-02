@@ -34,16 +34,19 @@ const CSS = `
 .gkh-touch .gko-tag{font-size:10.5px;padding:1px 5px}
 .gkh-touch .gko button{min-height:44px;min-width:44px}
 .gko-tag{position:absolute;left:0;top:0;white-space:nowrap;padding:2px 7px;border-radius:7px;background:rgba(6,14,24,.8);will-change:transform}
+.gko-box button:disabled{opacity:.5;cursor:default}
 .gko-tag b{font-weight:750}.gko-tag i{font-style:normal;color:#b9cadb;margin-left:5px}
 .gko-tag u{text-decoration:none;color:#ff9d8a;margin-left:5px}.gko-tag u:empty,.gko-tag i:empty{display:none}
 .gko-pill u{text-decoration:none;color:#ff9d8a;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.gko-pill u:empty{display:none}
 .gko-live{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .gko-tag[data-mode=ghost]{color:#cfd6ff}.gko-tag[data-mode=armed]{color:#ffd2b3}
 .gko-tag[data-team=blue]{background:rgba(12,52,110,.88);box-shadow:inset 3px 0 #5aa9ff}.gko-tag[data-team=red]{background:rgba(112,22,26,.88);box-shadow:inset 3px 0 #ff6b66}
+.gko-chip{display:inline-block;min-width:15px;padding:1px 3px;border-radius:4px;font:800 11px/13px var(--gk-sans);font-style:normal;text-align:center;color:#06121f;margin-right:5px}.gko-chip:empty{display:none}.gko-pill .gko-chip,.gko-show .gko-chip{margin:0}
+[data-team=blue]>.gko-chip{background:#8cc4ff}[data-team=red]>.gko-chip{background:#ffb0ac}
 .gko-top{display:flex;gap:5px;align-items:stretch}
-.gko-top button.gko-hide,.gko-box button.gko-show{flex:none;width:34px;height:34px;padding:0;border-radius:10px;font-size:17px;line-height:1;background:rgba(10,20,34,.78);border:1px solid rgba(255,255,255,.16)}
-.gkh-touch .gko-top button.gko-hide,.gkh-touch .gko-box button.gko-show{width:44px;height:44px}
-.gko-box button.gko-show{display:flex;align-items:center;justify-content:center;gap:4px;font-size:12px}.gko-show::before{content:"";width:8px;height:8px;border-radius:50%;background:#4be37a}
+.gko-top button.gko-hide,.gko-box button.gko-show{flex:none;min-width:34px;height:34px;padding:0;border-radius:10px;font-size:17px;line-height:1;background:rgba(10,20,34,.78);border:1px solid rgba(255,255,255,.16)}
+.gkh-touch .gko-top button.gko-hide,.gkh-touch .gko-box button.gko-show{min-width:44px;height:44px}
+.gko-box button.gko-show{padding:0 7px;display:flex;align-items:center;justify-content:center;gap:4px;font-size:12px}.gko-show::before{content:"";width:8px;height:8px;border-radius:50%;background:#4be37a}
 .gko[data-link=off] .gko-show::before{background:#ffb648}.gko[data-link=over] .gko-show::before{background:#ff6259}
 .gko-box button.gko-show.gko-onme{border-color:#ff9d8a;color:#ff9d8a}
 .gko-top[hidden],.gko-box button.gko-show[hidden]{display:none}
@@ -55,7 +58,7 @@ const CSS = `
 .gko-row[data-team] div{grid-column:1/4;flex-wrap:wrap}
 .gko-box{position:absolute;left:calc(18px*var(--ps,1));top:calc(132px*var(--ps,1));pointer-events:auto;width:max-content;max-width:min(330px,80vw)}
 .gkh-touch .gko-box{left:calc(env(safe-area-inset-left,0px) + 52px);top:max(calc(env(safe-area-inset-top,0px) + 64px),var(--gkx-top,0px))}
-.gko-pill{display:flex;align-items:center;gap:7px;padding:7px 11px;border-radius:10px;background:rgba(10,20,34,.78)!important;border:1px solid rgba(255,255,255,.16)!important}
+.gko-pill{white-space:nowrap;display:flex;align-items:center;gap:7px;padding:7px 11px;border-radius:10px;background:rgba(10,20,34,.78)!important;border:1px solid rgba(255,255,255,.16)!important}
 .gko-pill::before{content:"";width:8px;height:8px;border-radius:50%;background:#4be37a}
 .gko[data-link=off] .gko-pill::before{background:#ffb648}.gko[data-link=over] .gko-pill::before{background:#ff6259}
 .gko-pill small{color:#a9bccd;font:600 11px var(--gk-mono)}
@@ -95,15 +98,15 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
   const marked = new Map();       // slot → the slot it has locked on to, as last said
   let known = null, order = [], told = '', jumpedAt = 0, roof = 0;
   const touch = () => document.documentElement.classList.contains('gk-touch');
-  let flying = false, due = -1, sent = 0, panelAt = -1, open = false, closed = false, myTeam = null, under = false, saidLink = client.link, onMe = '';
+  let flying = false, due = -1, sent = 0, panelAt = -1, open = false, closed = false, myTeam = null, under = false, saidLink = client.link, onMe = '', after = '', afterAt = -1e9, helloAt = null;
 
   // ---- the panel and the names over the aircraft
   injectCSS('online', CSS);
   const root = el('div', 'gko'), tags = el('div', 'gko'), box = el('div', 'gko-box', root);
-  const head = el('div', 'gko-top', box), pill = el('button', 'gko-pill', head); pill.type = 'button'; pill.setAttribute('aria-expanded', 'false');
-  const pillText = el('span', '', pill), pillPing = el('small', '', pill), pillMark = el('u', '', pill);
-  const hide = el('button', 'gko-hide', head, '×'); hide.type = 'button'; hide.setAttribute('aria-label', $t('Oda durumunu kapat')); hide.title = $t('Oda durumunu kapat');
-  const reveal = el('button', 'gko-show', box); reveal.type = 'button'; reveal.setAttribute('aria-label', $t('Oda durumunu aç')); reveal.title = $t('Oda durumunu aç'); const count = el('span', '', reveal);
+  const head = el('div', 'gko-top', box), hide = el('button', 'gko-hide', head, '×'), pill = el('button', 'gko-pill', head);      // (the × first: it stays where it is, however long the pill gets) pill.type = 'button'; pill.setAttribute('aria-expanded', 'false');
+  const pillText = el('span', '', pill), pillTeam = el('em', 'gko-chip', pill), pillPing = el('small', '', pill), pillMark = el('u', '', pill);
+  hide.type = 'button'; hide.setAttribute('aria-label', $t('Oda durumunu kapat')); hide.title = $t('Oda durumunu kapat');
+  const reveal = el('button', 'gko-show', box); reveal.type = 'button'; reveal.title = $t('Oda durumunu aç'); const count = el('span', '', reveal), showTeam = el('em', 'gko-chip', reveal);
   const live = el('div', 'gko-live', root); live.setAttribute('role', 'status');      // (the picture's message is not read out)
   const panel = el('div', 'gko-panel', box); panel.hidden = true;
   const modes = modeButtons(panel, 'gko-modes', (mode) => { keepMode(mode); client.setMode(mode); });
@@ -124,7 +127,7 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
   const addBot = el('button', 'gko-more', panel, $t('Bot ekle')); addBot.type = 'button'; addBot.onclick = () => bot();
   const teamBots = el('div', 'gko-teams', panel); teamBots.hidden = true;
   const botKeys = TEAMS.map((team) => { const b = el('button', '', teamBots, TEAM_TEXT[team].bot()); b.type = 'button'; b.dataset.team = team; b.onclick = () => bot(team); return b; });
-  const teamsKey = el('button', 'gko-more', panel); teamsKey.type = 'button'; teamsKey.onclick = () => client.setTeams(!client.teams);
+  const teamsKey = el('button', 'gko-more', panel); teamsKey.type = 'button'; let sure = 0; teamsKey.onclick = () => { if (!client.teams || sure > performance.now()) { sure = 0; client.setTeams(!client.teams); } else { sure = performance.now() + 3000; say($t('Takımlar herkes için dağıtılsın mı? Yeniden bas.')); } };
   const warn = el('div', 'gko-note', panel), people = el('div', 'gko-people', panel);
   invite.onclick = async () => {
     const url = inviteUrl({ room: client.room, map: state.choice.map, night }, undefined, true);
@@ -158,7 +161,7 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
       if (o && (o.player.name !== p.name || o.player.aircraft !== p.aircraft)) { drop(p.slot); o = null; }      // (somebody else in that place)
       if (!o) {
         others.set(p.slot, o = { player: p, track: createTrack(), pose: { pos: new THREE.Vector3(), vel: new THREE.Vector3(), quat: new THREE.Quaternion() }, seen: false, d: 0 });
-        o.tag = el('div', 'gko-tag', tags); o.tag.style.display = 'none'; el('b', '', o.tag, p.name); o.tagFar = el('i', '', o.tag); o.tagMark = el('u', '', o.tag);
+        o.tag = el('div', 'gko-tag', tags); o.tag.style.display = 'none'; o.chip = el('em', 'gko-chip', o.tag); el('b', '', o.tag, p.name); o.tagFar = el('i', '', o.tag); o.tagMark = el('u', '', o.tag);
         o.row = el('div', 'gko-row', people); o.arrow = el('em', '', o.row); o.who = el('span', '', o.row); o.what = el('small', '', o.row);
         const keys = el('div', '', o.row), key = (text, f) => { const b = el('button', '', keys, text); b.type = 'button'; b.setAttribute('aria-label', `${text}: ${p.name}`); b.onclick = () => { b.blur(); f(); }; return b; };
         o.go = el('button', '', keys, $t('Yanına git')); o.go.type = 'button'; o.go.setAttribute('aria-label', `${$t('Yanına git')}: ${p.name}`); o.go.onclick = () => { o.go.blur(); join(o); };
@@ -169,7 +172,7 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
       }
       if (p.here && !o.player.here) o.track.again();
       o.player = p; o.tag.dataset.mode = p.mode;
-      for (const e of [o.tag, o.row]) if (p.team) e.dataset.team = p.team; else delete e.dataset.team;
+      for (const e of [o.tag, o.row]) if (p.team) e.dataset.team = p.team; else delete e.dataset.team; o.chip.textContent = p.team ? TEAM_TEXT[p.team].letter() : '';
       o.row.style.order = String(p.team ? TEAMS.indexOf(p.team) : 0); const to = p.team && TEAM_TEXT[TEAMS.find((t) => t !== p.team)].move(); if (to && o.move.textContent !== to) { o.move.textContent = to; o.move.setAttribute('aria-label', `${to}: ${p.name}`); }
       if (o.told !== p.stores) { o.told = p.stores; o.stores = sharedLoad(p.aircraft, p.stores); }
       o.who.textContent = `${p.name} · ${shortName(p.aircraft)}`;
@@ -188,27 +191,36 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
       modes.show(me.mode);
       noteText.textContent = MODE_TEXT[me.mode].long();
       dress(me.mode === 'armed');
-      const team = client.teams && me.team; if (team && myTeam && team !== myTeam && flying) say($t`Takımın: ${TEAM_TEXT[team].long()}`); else if (team && !myTeam && flying) say($t`Takımlar kuruldu. Takımın: ${TEAM_TEXT[team].long()}`); myTeam = team || null;
+      const team = client.teams && me.team; if (team && myTeam && team !== myTeam && flying) say($t`Takımın: ${TEAM_TEXT[team].long()}`); else if (team && !myTeam && flying) say($t`Takımlar kuruldu. Takımın: ${TEAM_TEXT[team].long()}`); else if (!team && myTeam && flying && client.link === 'on') say($t('Takımlar dağıtıldı')); myTeam = team || null;
+      for (const [e, chip] of [[pill, pillTeam], [reveal, showTeam]]) { if (team) e.dataset.team = team; else delete e.dataset.team; chip.textContent = team ? TEAM_TEXT[team].letter() : ''; }
     }
     panelAt = -1; navMap.setOthers(others.size ? chart : null); hud.invalidateMinimap?.();
   }
   /** Who has locked on to whom: on the names over the aircraft and in the list, and said once. It is a sign for the others, no weapon's lock. */
   function marks() {
+    const calm = performance.now() - afterAt > 30000;      // (bots come and go: said when none has been after this player for a while)
     const nameOf = new Map(client.players.map((p) => [p.slot, p.name])), on = new Map();
     for (const p of client.players) if (p.mark !== null && p.mark !== undefined) on.set(p.mark, [...(on.get(p.mark) || []), p.slot === client.slot ? $t('sen') : p.name]);
     for (const [slot, o] of others) { const by = (on.get(slot) || []).join(', '); if (o.by !== by) { o.by = by; o.tagMark.textContent = !by ? '' : on.get(slot).length > 1 ? `◎ ${on.get(slot).length}` : `◎ ${by}`; o.tagText = null; } }
-    onMe = client.link === 'on' ? (on.get(client.slot) || []).join(', ') : ''; pillMark.textContent = onMe ? `◎ ${onMe}` : ''; panelAt = -1;
+    const mine = client.link === 'on' ? client.players.filter((p) => p.slot !== client.slot && p.mark === client.slot) : []; onMe = mine.filter((p) => !p.bot).map((p) => p.name).join(', '); after = mine.filter((p) => p.bot).map((p) => p.name).join(', '); pillMark.textContent = mine.length ? `◎ ${mine.length}` : '';
+    if (after) afterAt = performance.now(); panelAt = -1;
     for (const p of client.players) {
       const was = marked.get(p.slot) ?? null, mark = p.mark ?? null;
-      if (mark !== was && mark !== null && p.slot !== client.slot && flying) { if (mark === client.slot) say(p.bot ? $t`${p.name} peşine düştü` : $t`${p.name} sana kilitlendi`); else if (!p.bot) say($t`${p.name}, ${nameOf.get(mark)} hedefine kilitlendi`); }
+      if (mark !== was && mark !== null && p.slot !== client.slot && flying) { if (mark === client.slot) { if (!p.bot) say($t`${p.name} sana kilitlendi`); else if (calm) say($t`${p.name} peşine düştü`); } else if (!p.bot) say($t`${p.name}, ${nameOf.get(mark)} hedefine kilitlendi`); }
       marked.set(p.slot, mark);
     }
+  }
+  /** Where the bots are to be: round here. Round a ghost they would tell everybody where it is: round the nearest other player who can be found then, and where they are when there is none. */
+  function middle() {
+    const own = state.view.position, me = self(); if (!me || isTarget(me)) return own;
+    const people = [...others.values()].filter((o) => !o.player.bot), seen = people.filter((o) => clear(o) && airborne(o)).sort((a, b) => a.d - b.d)[0];
+    return seen ? seen.pose.pos : people.length ? null : own;
   }
   /** One more bot, on a circle round here that is clear of the ground all the way; it leaves that as soon as the server knows the ground (ground.js). */
   function bot(team) {
     const used = new Set(client.players.filter((p) => p.bot).map((p) => p.name)); let n = 0; while (used.has(`Bot ${n + 1}`)) n++;
-    const { x, y, z } = state.view.position, radius = 2200 + 350 * n, steps = Math.ceil(2 * Math.PI * radius / 40), ground = (px, pz) => Math.max(state.world.getGroundHeight(px, pz) || 0, state.world.getObstacleHeight?.(px, pz) ?? 0);
-    let low = 0; for (let i = 0; i < steps; i++) for (const r of [radius - 30, radius, radius + 30]) low = Math.max(low, ground(x + r * Math.cos(i / steps * 2 * Math.PI), z + r * Math.sin(i / steps * 2 * Math.PI)));
+    const { x, y = 0, z } = middle() || ground.at || state.view.position, radius = 2200 + 350 * n, steps = Math.ceil(2 * Math.PI * radius / 40), high = (px, pz) => Math.max(state.world.getGroundHeight(px, pz) || 0, state.world.getObstacleHeight?.(px, pz) ?? 0);
+    let low = 0; for (let i = 0; i < steps; i++) for (const r of [radius - 30, radius, radius + 30]) low = Math.max(low, high(x + r * Math.cos(i / steps * 2 * Math.PI), z + r * Math.sin(i / steps * 2 * Math.PI)));
     client.addBot({ aircraft: BOTS[n % BOTS.length], x, z, y: Math.max(low + 450, state.view.onGround ? 0 : y) + 60 * n, radius, ...(team && { team }) });      // (buildings further off are not loaded yet: hence so high)
   }
   /** How long the others' records are under way: half of their line there and back, and half of this one. */
@@ -251,20 +263,22 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
       const { pos, vel } = o.pose, x = PX(pos.x, pos.z), y = PY(pos.z, pos.x), gs = Math.hypot(vel.x, vel.z);
       const a = gs > 3 ? Math.atan2(PY(pos.z + vel.z, pos.x + vel.x) - y, PX(pos.x + vel.x, pos.z + vel.z) - x) : -Math.PI / 2, r = big ? 9 : 6;
       c.beginPath(); c.moveTo(x + r * Math.cos(a), y + r * Math.sin(a)); c.lineTo(x + r * Math.cos(a + 2.5), y + r * Math.sin(a + 2.5)); c.lineTo(x + r * Math.cos(a - 2.5), y + r * Math.sin(a - 2.5)); c.closePath();
-      c.fillStyle = TEAM_COLOR[o.player.team] || '#ffd25e'; c.strokeStyle = 'rgba(5,12,20,.9)'; c.lineWidth = 2; c.stroke(); c.fill();
+      const team = TEAM_COLOR[o.player.team], other = team && o.player.team !== myTeam;      // (the other team's are hollow: not by the colour alone)
+      c.fillStyle = other ? '#0a1420' : team || '#ffd25e'; c.strokeStyle = other ? team : 'rgba(5,12,20,.9)'; c.lineWidth = 2; if (other) { c.fill(); c.stroke(); c.fillStyle = team; c.strokeStyle = 'rgba(5,12,20,.9)'; } else { c.stroke(); c.fill(); }
       if (big) { c.strokeText(o.player.name, x + 12, y); c.fillText(o.player.name, x + 12, y); }
     }
     c.restore();
   }
 
-  client.on('players', people_);
+  let owner = -1;
+  client.on('players', () => { if (client.owner !== owner) { owner = client.owner; ground.again(); } people_(); });      // (the server has the other owner's ground by now)
   client.on('states', (list) => { const now = performance.now() / 1000; for (const s of list) { const o = others.get(s.slot); if (o) o.track.push(s, now); } });
   client.on('lines', ways);
   client.on('refused', (why) => hud.showMessage(why === 'full' ? whyText('full') : $t('Biraz sonra yeniden değiştirebilirsin'), 1500));
   const alone = () => hud.showMessage(`${whyText(client.why)} ${$t('Uçuşun tek başına sürüyor.')}`, 6000);
   function over() { told = client.why; for (const slot of [...others.keys()]) drop(slot); navMap.setOthers(null); }
   client.on('link', (link) => {
-    root.dataset.link = link; panelAt = -1; if (link !== 'on') { known = null; onMe = ''; pillMark.textContent = ''; }
+    root.dataset.link = link; panelAt = -1; if (link !== 'on') { known = null; onMe = after = ''; pillMark.textContent = ''; }
     if (link === 'off') for (const o of others.values()) o.track.again();
     if (link === saidLink) return;
     if (link === 'off') hud.showMessage($t('Odayla bağlantı koptu, yeniden bağlanılıyor. Uçuşun sürüyor.'), 4000);
@@ -296,17 +310,19 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
 
   function panelNow() {
     const n = client.players.length;
-    pillText.textContent = client.link === 'on' ? $t`Online ${n}/${MAX_PLAYERS}` + (client.players.every((p) => p.bot || p.slot === client.slot) && !open ? ` · ${$t('Davet et')}` : '') : client.link === 'off' ? $t('Bağlanıyor…') : $t('Odada değilsin');
-    pillPing.textContent = client.link === 'on' && client.rtt !== null && (n > 1 || open) ? `${Math.max(1, Math.round(client.rtt))} ms` : '';
+    pillText.textContent = client.link === 'on' ? (touch() && n > 1 && !open ? `${n}/${MAX_PLAYERS}` : $t`Online ${n}/${MAX_PLAYERS}`) + (!pillMark.textContent && client.players.every((p) => p.bot || p.slot === client.slot) && !open ? ` · ${$t('Davet et')}` : '') : client.link === 'off' ? $t('Bağlanıyor…') : $t('Odada değilsin');
+    pillPing.textContent = client.link === 'on' && client.rtt !== null && (open || (n > 1 && !touch())) ? `${Math.max(1, Math.round(client.rtt))} ms` : '';
     const over = client.link === 'over';
     modes.group.hidden = invite.hidden = over; back.hidden = !over || ['gone', 'version', 'sent-away'].includes(told); if (!back.disabled) back.textContent = told === 'member' ? $t('Giriş yap') : $t('Odaya dön');
     fire.hidden = over; const owns = !over && client.owner === client.slot, room = n < MAX_PLAYERS;
-    addBot.hidden = !owns || !room || client.teams; teamBots.hidden = !owns || !room || !client.teams; teams.hidden = over || !client.teams; teamsKey.hidden = !owns; teamsKey.textContent = client.teams ? $t('Takımları kaldır') : $t('Takımları kur: mavi ve kırmızı');
+    addBot.hidden = !owns || !room || client.teams; teamBots.hidden = !owns || !room || !client.teams; teams.hidden = over || !client.teams; teamsKey.hidden = !owns || client.teams === null; teamsKey.textContent = client.teams ? $t('Takımları dağıt') : $t('Takımları kur: mavi ve kırmızı');
     teamKeys.forEach((b, i) => { const t = `${TEAM_TEXT[TEAMS[i]].long()} (${client.players.filter((p) => p.team === TEAMS[i]).length})`; if (b.textContent !== t) b.textContent = t; b.setAttribute('aria-pressed', String(self()?.team === TEAMS[i])); });
     const inside = client.link === 'on' ? String(n) : '!'; if (count.textContent !== inside) count.textContent = inside; reveal.classList.toggle('gko-onme', !!onMe);
+    const label = [$t('Oda durumunu aç'), client.link === 'on' ? `${n}/${MAX_PLAYERS}` : pillText.textContent, myTeam && TEAM_TEXT[myTeam].long(), onMe && $t`Sana kilitlenen: ${onMe}.`].filter(Boolean).join(', '); if (reveal.getAttribute('aria-label') !== label) reveal.setAttribute('aria-label', label);
+    const on = client.link === 'on'; for (const b of [addBot, teamsKey, ...teamKeys, ...botKeys]) b.disabled = !on;
     if (over) { noteText.textContent = `${whyText(told)} ${$t('Uçuşun tek başına sürüyor.')}`; }
     const people = n - client.players.filter((p) => p.bot).length;
-    const more = over ? '' : [onMe && $t`Sana kilitlenen: ${onMe}`, !reachable() ? $t('Bu sayfa yalnız bu bilgisayarda açılıyor. Link başka bir cihazda çalışmaz.') : people < 2 && !roomsAt() && `${homeOnly()} ${$t('Açılmazsa VPN’i kapat, bu bilgisayarın güvenlik duvarında izin ver.')}`, client.locked && people < 2 && $t('Oda şifreli: arkadaşlarına şifreyi de söyle.'), others.size && state.def.spec.category === 'helicopter' && $t('Helikopterle kimsenin yanına ışınlanamazsın.')].filter(Boolean).join(' ');
+    const more = over ? '' : [onMe && $t`Sana kilitlenen: ${onMe}.`, after && $t`Peşinde: ${after}.`, !reachable() ? $t('Bu sayfa yalnız bu bilgisayarda açılıyor. Link başka bir cihazda çalışmaz.') : people < 2 && !roomsAt() && `${homeOnly()} ${$t('Açılmazsa VPN’i kapat, bu bilgisayarın güvenlik duvarında izin ver.')}`, client.locked && people < 2 && $t('Oda şifreli: arkadaşlarına şifreyi de söyle.'), others.size && state.def.spec.category === 'helicopter' && $t('Helikopterle kimsenin yanına ışınlanamazsın.')].filter(Boolean).join(' ');
     if (warn.textContent !== more) warn.textContent = more;
     seat();
     if (!open) return;
@@ -364,7 +380,7 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
 
   const online = {
     client, crafts, others, root, moving: false,
-    begin() { flying = true; if (myTeam && client.link !== 'over') say($t`Takımın: ${TEAM_TEXT[myTeam].long()}`); if (client.link === 'over') alone(); else if (client.players.length < 2 && !open && !closed && !touch()) toggle(); },      // (nobody else is here yet: the invitation is what comes next)
+    begin() { flying = true; if (client.link === 'over') alone(); else if (client.players.length < 2 && !open && !closed && !touch()) toggle(); },      // (nobody else is here yet: the invitation is what comes next)
     start(s) {
       const k = client.slot;
       if (k <= 0 || s.gate) return s;
@@ -409,10 +425,14 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
           if (near && o.was > 4000 && at - jumpedAt > 3) say($t`${o.player.name} yanına geldi`);
           if (o.seen) o.was = o.d;
         }
-        for (const o of order) { const t = isTarget(o.player) ? far(o.d) : ''; if (o.tagText !== t) { o.tagFar.textContent = o.tagText = t; const long = o.player.name.length + t.length + (o.tagMark.textContent.length); o.w = touch() ? 14 + 5.9 * long : 20 + 7.4 * long; } }
+        for (const o of order) { const t = isTarget(o.player) ? far(o.d) : ''; if (o.tagText !== t) { o.tagFar.textContent = o.tagText = t; const long = o.player.name.length + t.length + (o.tagMark.textContent.length); o.w = (touch() ? 14 + 5.9 * long : 20 + 7.4 * long) + (o.player.team ? 21 : 0); } }
       }
       report.frame(at, paced);
-      if (flying && client.link === 'on' && client.owner === client.slot && client.players.some((p) => p.bot)) { const m = ground.tick(own.x, own.z, at); if (m && !client.ground(m)) ground.again(); }
+      if (flying && helloAt !== Infinity) {      // (a little later: the flight's own greeting comes first)
+        helloAt ??= at + 5;
+        if (at > helloAt) { helloAt = Infinity; if (client.link === 'on') { if (myTeam) say($t`Takımın: ${TEAM_TEXT[myTeam].long()}`); else if (closed && client.players.length < 2) say($t('Davet linki sol üstteki küçük düğmede.')); } }
+      }
+      if (flying && client.link === 'on' && client.owner === client.slot && client.players.some((p) => p.bot)) { const c = middle(), m = c && ground.tick(c.x, c.z, at, Math.hypot(c.x - own.x, c.z - own.z) > 5000); if (m && !client.ground(m)) ground.again(); }
       stack(dt, H);
       crafts.update(dt, list, camera, own, H, !flying);
       const away = navMap.isOpen || hud.mode === 'off';      // (the big map lies over the flight; H clears the picture)
