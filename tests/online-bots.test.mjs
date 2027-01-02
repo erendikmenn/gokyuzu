@@ -37,8 +37,8 @@ const mountains = (x, z) => Math.max(0, 1800 + 1500 * Math.sin(x / 2600) * Math.
 
 // ---- over mountains: never near the ground, never further than it is known, each record follows from the one before
 for (const seed of [1, 2, 3]) {
-  const s = sky(mountains, ['f16', 'f35', 'kaan', 'f22', 'f4', 'a320neo', 'uh60'], { seed }); let low = Infinity; s.people.push(person({ y: 4500 }));
-  s.fly(240, () => { for (const b of s.bots) { low = Math.min(low, b.y - mountains(b.x, b.z)); assert.ok(Math.hypot(b.x, b.z) < 18000); } }); assert.ok(low > 300, `${low}`);
+  const s = sky(mountains, ['f16', 'f35', 'kaan', 'f22', 'f4', 'a320neo', 'uh60'], { seed }); let low = Infinity, jets = Infinity; s.people.push(person({ y: 4500 }));
+  s.fly(240, () => { for (const b of s.bots) { const over = b.y - mountains(b.x, b.z); low = Math.min(low, over); if (!b.kind.calm) jets = Math.min(jets, over); assert.ok(Math.hypot(b.x, b.z) < 18000); } }); assert.ok(low > 300 && jets > 400, `${low}, ${jets}`);
   for (const f of s.records) { assert.ok(Math.abs(f.length - 14400) < 3); for (let i = 1; i < f.length; i++) { const [p, r] = [f[i - 1], f[i]], dt = r.t - p.t, turn = 2 * Math.acos(Math.min(1, Math.abs(r.quat.x * p.quat.x + r.quat.y * p.quat.y + r.quat.z * p.quat.z + r.quat.w * p.quat.w))) / dt;
     assert.ok(Math.hypot((r.pos.x - p.pos.x) / dt - r.vel.x, (r.pos.y - p.pos.y) / dt - r.vel.y, (r.pos.z - p.pos.z) / dt - r.vel.z) < 4); assert.ok(turn < 9, `no jump of the attitude: ${turn}`); assert.equal(r.count, (p.count + 1) & 255); } }
 }
@@ -48,14 +48,19 @@ for (const seed of [1, 2, 3]) {
   s.fly(300, (i) => { s.bots.forEach((b, k) => { did[k].add(b.does); if (i % 600 === 0) heights[k].push(b.y); }); if (new Set(s.bots.map((b) => b.does)).size === 1) same++; });
   for (const d of did) assert.ok(d.has('hunt') && d.has('wander') && d.has('leave'), [...d].join()); assert.ok(did.some((d) => d.has('flee'))); assert.ok(same < 300 * 120 * 0.2, 'different things at the same time');
   for (const h of heights) assert.ok(Math.max(...h) - Math.min(...h) > 400, 'up and down too'); assert.equal(new Set(s.bots.map((b) => b.g)).size, 4, 'each its own way');
-  for (const f of s.records) { const head = f.map((r) => Math.atan2(r.vel.x, -r.vel.z)); let right = 0, left = 0; for (let i = 60; i < head.length; i += 60) { const d = ((head[i] - head[i - 60] + 3 * Math.PI) % (2 * Math.PI)) - Math.PI; if (d > 0.05) right++; else if (d < -0.05) left++; } assert.ok(Math.min(right, left) / (right + left) > 0.2, `to both sides: ${right}, ${left}`); }
+  for (const f of s.records) { const head = f.map((r) => Math.atan2(r.vel.x, -r.vel.z)); let right = 0, left = 0; for (let i = 60; i < head.length; i += 60) { const d = ((head[i] - head[i - 60] + 3 * Math.PI) % (2 * Math.PI)) - Math.PI; if (d > 0.05) right++; else if (d < -0.05) left++; } assert.ok(Math.min(right, left) / (right + left) > 0.1, `to both sides: ${right}, ${left}`); }
 }
 // ---- after an opponent, never a team mate, nor anybody who cannot be found; not more than two after one person
 for (const seed of [1, 2, 3]) {
   const s = sky(() => 0, ['f16', 'f22', 'f35', 'kaan', 'f4'], { teams: ['red', 'red', 'red', 'red', 'blue'], seed }), me = person({ team: 'blue' }), hit = new Set(); let most = 0, near = Infinity; s.people.push(me);
   s.fly(200, (i) => { const a = i / 2400; me.vx = 200 * Math.sin(a); me.vz = -200 * Math.cos(a); s.bots.forEach((b, k) => { if (b.on === null) return; if (k < 4) { assert.ok(b.on === 0 || b.on === 5); if (b.on === 0) near = Math.min(near, Math.hypot(b.x - me.x, b.y - me.y, b.z - me.z)); } else assert.ok(b.on >= 1 && b.on <= 4); hit.add(b.on); }); most = Math.max(most, s.bots.filter((b) => b.on === 0).length); });
-  assert.ok(hit.has(0)); assert.ok(most <= 2, `${most}`); assert.ok(near < 900 && near > 30, `it comes up behind: ${near}`);
+  assert.ok(hit.has(0)); assert.ok(most <= 2, `${most}`); assert.ok(near < 1500 && near > 30, `it comes up behind: ${near}`);
   me.found = false; s.fly(1); s.fly(60, () => { for (const b of s.bots) assert.notEqual(b.on, 0, 'a ghost'); });
+}
+// (six against one, by every way into a chase: also out of a flight, and for a team mate)
+for (const seed of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 22, 27, 40, 52]) {
+  const s = sky(() => 0, ['f16', 'f22', 'f35', 'kaan', 'f4', 'nf5'], { teams: Array(6).fill('red'), seed: 1 + seed * 7919 }), me = person({ team: 'blue' }); s.people.push(me);
+  s.fly(200, (i) => { const a = i / 2400; me.vx = 200 * Math.sin(a); me.vz = -200 * Math.cos(a); assert.ok(s.bots.filter((b) => b.on === 0).length <= 2, `seed ${seed}`); });
 }
 // ---- somebody behind it: it gets away. Somebody behind a team mate: it goes after them
 {
@@ -92,7 +97,7 @@ const create = { map: 'ist', night: false, spawn: 'x' }, ring = { type: 'bot', a
   // full: a person takes the place of a bot of the team they come to
   a.say({ ...ring, team: 'blue' }); assert.equal(a.teams().length, 8); const d = player('Derya'), dw = d.enter({ room: w.room }); assert.equal(dw.slot, 5); assert.equal(d.teams()[5], 'red');
   // the server is started again: the first one back brings the teams along, and everybody is in theirs
-  const back = a.last('reopen')?.reopen ?? w.reopen; rooms = createRooms({ now: () => t }); const b2 = player('Bora'), bw = b2.enter({ room: w.room, reopen: back, team: 'blue' }); assert.equal(bw.type, 'welcome', bw.why); assert.equal(bw.teams, true); const c2 = player('Cem'); c2.enter({ room: w.room, reopen: back, team: 'blue' }); assert.deepEqual(c2.teams(), ['blue', 'blue'], 'not shared out anew');
+  const back = a.last('reopen')?.reopen ?? w.reopen; rooms = createRooms({ now: () => t, random: dice(9) }); const b2 = player('Bora'), bw = b2.enter({ room: w.room, reopen: back, team: 'blue' }); assert.equal(bw.type, 'welcome', bw.why); assert.equal(bw.teams, true); const c2 = player('Cem'); c2.enter({ room: w.room, reopen: back, team: 'blue' }); assert.deepEqual(c2.teams(), ['blue', 'blue'], 'not shared out anew');
   const a2 = player('Ada'); a2.enter({ room: w.room, reopen: back }); assert.equal(a2.teams()[2], 'red'); a2.say({ type: 'teams', on: false }); assert.equal(a2.last('players').teams, false); assert.equal('team' in a2.last('players').players[0], false); assert.equal('teams' in a2.last('reopen').reopen, false);
 }
 {

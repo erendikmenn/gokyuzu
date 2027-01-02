@@ -147,6 +147,8 @@ for (const b of hud.element.querySelectorAll('.gko button')) assert.equal(b.type
   // on a phone in the cockpit the speed scale is right beside it: the number alone
   { const word = () => { now += 1; online.show(now, 0.016); return pill.textContent; }, page = document.documentElement.classList; pill.onclick(); assert.match(word(), /Online 3\/8 · Davet et/); page.add('gk-touch'); eye = 'cockpit'; const brief = word(); page.remove('gk-touch'); eye = 'exterior'; pill.onclick(); assert.match(brief, /^3\/8/); assert.doesNotMatch(brief, /Online|Davet|ms/); }
   close.onclick(); assert.deepEqual([head.hidden, panel.hidden, back.hidden], [true, true, false]); now += 1; online.show(now, 0.016); assert.equal(back.textContent, '3'); assert.equal(localStorage.getItem('gokyuzu.online.panel'), '1'); assert.match(back.getAttribute('aria-label'), /aç, 3\/8/);
+  // its button has the team's letter, and is red while a player has locked on
+  { const say = (mark, team) => { WebSocket.last.onmessage({ data: JSON.stringify({ type: 'players', owner: 0, teams: !!team, players: [[0, 'Pilot 1', null, 'blue'], [1, 'Ada', mark, 'red']].map(([slot, name, m, t]) => ({ slot, name, aircraft: 'f16', mode: 'unarmed', here: true, mark: m, ...(team && { team: t }) })) }) }); now += 1; online.show(now, 0.016); }, was = client.players; say(0, true); assert.ok(back.classList.contains('gko-onme')); assert.equal(back.querySelector('.gko-chip').textContent, 'M'); say(null); assert.ok(!back.classList.contains('gko-onme')); assert.equal(back.querySelector('.gko-chip').textContent, ''); WebSocket.last.onmessage({ data: JSON.stringify({ type: 'players', owner: 0, teams: false, players: was }) }); now += 1; online.show(now, 0.016); }
   back.onclick(); assert.deepEqual([head.hidden, panel.hidden, back.hidden], [false, false, true]); assert.equal(localStorage.getItem('gokyuzu.online.panel'), '');
 }
 const invite = panel.children.find((n) => n.className === 'gko-invite');
@@ -155,5 +157,8 @@ assert.equal(copied, `http://192.168.1.20:5173/?map=ist&oda=${ROOM}`, 'the addre
 navigator.clipboard.writeText = async () => { throw new Error('not here'); }; document.execCommand = () => false;
 await invite.onclick(); assert.equal(invite.textContent, 'Linki seçip kopyala'); assert.equal(panel.querySelector('.gko-link').value, copied, 'not copied: the link itself');
 online.dispose();
+// closed once: the next flight begins that way
+localStorage.setItem('gokyuzu.online.panel', '1');
+{ const next = { ...hud, element: document.createElement('div'), mountLayer(n) { this.element.append(n); } }, again = createOnline({ client, state, scene: new THREE.Scene(), camera, canvas: { clientWidth: 1280, clientHeight: 720 }, loader: null, hud: next, navMap: { isOpen: false, setOthers() {} }, quality: {}, night: false, place() {}, dress() {} }), key = next.element.querySelector('.gko-show'); assert.deepEqual([next.element.querySelector('.gko-top').hidden, key.hidden], [true, false]); again.dispose(); }
 console.log('online-ui ok');
 process.exit(0);
