@@ -97,6 +97,7 @@ export function whyText(why) {
     case 'code': return $t('Kod yanlış. E-postandaki kodu yeniden yaz.');
     case 'old-code': return $t('Kodun süresi doldu. Yeni kod iste.');
     case 'slow': return $t('Çok fazla deneme oldu. Biraz sonra yeniden dene.');
+    case 'closed': return $t('Şu an yeni üye alınamıyor. Daha sonra yeniden dene. Üyeysen giriş yapabilirsin.');
     case 'outside': return $t('Bu odaya yalnız aynı ev ağından girilir. Aynı Wi-Fi’ye bağlan, VPN açıksa kapat.');
     case 'lost': case 'silent': return roomsAt() ? $t('Oda sunucusuna ulaşılamıyor. İnternet bağlantını denetle, biraz sonra yeniden dene.') : $t('Oda sunucusuna ulaşılamıyor. Aynı Wi-Fi’de olduğundan emin ol, VPN açıksa kapat.');
     default: return why && why.startsWith('name') ? $t('Bu ismi kullanamazsın. En çok 16 harf, rakam, boşluk, _ veya -. Link, telefon numarası ve kaba söz olmaz.') : $t('Odaya girilemedi.');

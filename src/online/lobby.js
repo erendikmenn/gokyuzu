@@ -65,7 +65,7 @@ function show({ title, intro, note, go, blocked, again, jets, name, mode, enter,
       busy = goBtn.disabled = true; bad.textContent = ''; goBtn.textContent = $t('Bağlanıyor…');
       const client = createClient({ url: socketUrl() });
       try {
-        if (members && checked.name && checked.name !== members.now?.name) await members.rename(checked.name);
+        if (members && checked.name && checked.name !== members.now?.name) await members.rename(checked.name).catch((e) => { throw Object.assign(e, { rename: true }); });
         const welcome = await client.enter({ ...enter, name: checked.name || '', aircraft: jet || enter.aircraft, mode: kind, ...(passIn && word && { pass: word }), ...(members && { session: members.session }) });
         if (over()) { client.leave(); return; }
         keep(NAME, checked.name || ''); keepMode(kind);
@@ -73,7 +73,7 @@ function show({ title, intro, note, go, blocked, again, jets, name, mode, enter,
       } catch (err) {
         client.leave();
         if (members && !members.now) { finish({ out: 'member' }); return; }      // (the members' side has ended the session)
-        bad.textContent = whyText(err.why === 'line' ? 'silent' : err.why === 'member' && members ? '?' : err.why); busy = goBtn.disabled = false; goBtn.textContent = go;
+        bad.textContent = err.rename && err.why !== 'name-bad' ? (err.why === 'closed' ? $t('Şu an isim değiştirilemiyor. Eski isminle uçabilirsin, yeni ismi daha sonra dene.') : `${$t('İsmin değiştirilemedi.')} ${whyText(err.why === 'line' ? 'silent' : err.why)}`) : whyText(err.why === 'line' ? 'silent' : err.why === 'member' && members ? '?' : err.why); busy = goBtn.disabled = false; goBtn.textContent = go;
       }
     };
     if (me) {

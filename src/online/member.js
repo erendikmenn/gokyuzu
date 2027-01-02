@@ -9,12 +9,12 @@
 //   members.now                                   { name } or null
 //   await members.session(anew)                   what the room server is shown, fresh; null: has to sign in again. anew: whatever its age
 //   await members.rename(name)  members.signOut()  await members.remove()      remove: rejects when it was not deleted, also when the session has ended (now: null)
-// why: 'taken' (the address has an account) | 'code' | 'old-code' | 'slow' (too many tries) | 'mail' | 'unknown' | 'name-bad' | 'line'
+// why: 'taken' (the address has an account) | 'code' | 'old-code' | 'slow' (too many tries) | 'mail' | 'unknown' | 'name-bad' | 'line' | 'closed' (nobody can sign up or change their name for now)
 const KEY = 'gokyuzu.online.member', STEP = 'gokyuzu.online.code', FRESH_MS = 300000, WAIT_MS = 5000,      // (shorter than the room's line waits, client.js: a session that is still good goes out when its renewal is not answered)
   STEP_MS = 15 * 60e3;      // (a code's time: members.tf)
 const WHY = {
   UsernameExistsException: 'taken', CodeMismatchException: 'code', ExpiredCodeException: 'old-code', LimitExceededException: 'slow', TooManyRequestsException: 'slow', TooManyFailedAttemptsException: 'slow',
-  CodeDeliveryFailureException: 'mail', InvalidParameterException: 'mail', InvalidEmailRoleAccessPolicyException: 'mail', ForbiddenException: 'slow', UserNotFoundException: 'unknown', UserNotConfirmedException: 'unconfirmed', NotAuthorizedException: 'old-code',
+  CodeDeliveryFailureException: 'mail', InvalidParameterException: 'mail', InvalidEmailRoleAccessPolicyException: 'mail', ForbiddenException: 'slow', UserNotFoundException: 'unknown', UserNotConfirmedException: 'unconfirmed', SignUpsStoppedException: 'closed', NotAuthorizedException: 'old-code',
 };
 const claims = (token) => { try { return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)))); } catch { return {}; } };
 const fail = (why) => Object.assign(new Error(`member: ${why}`), { why });
@@ -103,7 +103,7 @@ export function createMembers({ url, client, waitMs = WAIT_MS, fetch: get = (...
         go({ email, name: step.name, kind: 'in', session: b.Session }); return false;
       }
       try {
-        const a = await ask('RespondToAuthChallenge', { ClientId: client, ChallengeName: 'EMAIL_OTP', Session: step.session, ChallengeResponses: { USERNAME: step.email, EMAIL_OTP_CODE: code } }, 2 * waitMs);      // (the pool sets a new password first, proved.mjs)
+        const a = await ask('RespondToAuthChallenge', { ClientId: client, ChallengeName: 'EMAIL_OTP', Session: step.session, ChallengeResponses: { USERNAME: step.email, EMAIL_OTP_CODE: code } }, 4 * waitMs);      // (the pool sets a new password first, proved.mjs)
         if (!a.AuthenticationResult) { go({ ...step, session: a.Session || step.session }); throw fail('code'); }
         await named(a.AuthenticationResult); return true;
       } catch (e) { if (e.type === 'NotAuthorizedException') go(null); throw e; }
