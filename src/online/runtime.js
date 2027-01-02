@@ -108,7 +108,7 @@ export function createOnline({ spawns = [], client, state, scene, camera, canvas
   const others = new Map();       // slot → { player, track, pose, tag, … }
   const mine = { slot: 0, epoch: Math.floor(Date.now() / 1000) & 255, flags: 0, t: 0, pos: null, vel: null, quat: null, gear: 1, burner: 0, throttle: 0, rotor: 0 };
   const marked = new Map();       // slot → the slot it has locked on to, as last said
-  let known = null, order = [], told = '', jumpedAt = 0, roof = 0;
+  let known = null, order = [], told = '', roof = 0;
   const touch = () => document.documentElement.classList.contains('gk-touch');
   let flying = false, due = -1, sent = 0, panelAt = -1, open = false, closed = false, myTeam = null, under = false, saidLink = client.link, onMe = '', after = '', afterAt = -1e9, helloAt = null;
 
@@ -187,7 +187,6 @@ export function createOnline({ spawns = [], client, state, scene, camera, canvas
         o.tag = el('div', 'gko-tag', tags); o.tag.style.display = 'none'; o.chip = el('em', 'gko-chip', o.tag); el('b', '', o.tag, p.name); o.tagFar = el('i', '', o.tag); o.tagMark = el('u', '', o.tag);
         o.row = el('div', 'gko-row', people); o.arrow = el('em', '', o.row); o.who = el('span', '', o.row); o.what = el('small', '', o.row);
         const keys = el('div', '', o.row), key = (text, f) => { const b = el('button', '', keys, text); b.type = 'button'; b.setAttribute('aria-label', `${text}: ${p.name}`); b.onclick = () => { b.blur(); f(); }; return b; };
-        o.go = el('button', '', keys, $t('Yanına git')); o.go.type = 'button'; o.go.setAttribute('aria-label', `${$t('Yanına git')}: ${p.name}`); o.go.onclick = () => { o.go.blur(); join(o); };
         o.lock = key($t('Kilitlen'), () => client.mark(self()?.mark === p.slot ? null : p.slot));
         o.move = key('', () => { const to = TEAMS.find((t) => t !== o.player.team); client.setTeam(to, o.player); });
         o.out = key($t('Çıkar'), () => { if (o.player.bot || o.sure > performance.now()) client.sendAway(o.player); else { o.sure = performance.now() + 3000; say($t`${p.name} odadan çıkarılsın mı? Yeniden bas.`); } });
@@ -266,28 +265,9 @@ export function createOnline({ spawns = [], client, state, scene, camera, canvas
   function drop(slot) { const o = others.get(slot); if (!o) return; o.tag.remove(); o.row.remove(); others.delete(slot); }
 
   const clear = (o) => o.seen && isTarget(o.player);
-  /** Next to somebody who is in the air: behind and to the right of them, at their speed. */
-  function join(o) {
-    if (online.waiting() || !clear(o) || !airborne(o) || !flying) return;
-    const { pos, vel, quat } = o.pose, ahead = v.set(0, 0, -1).applyQuaternion(quat), h = Math.atan2(ahead.x, -ahead.z), own = state.def.spec.spawnSpeed;
-    const side = 60 + 25 * client.slot, behind = 120 + 40 * client.slot;
-    // Clear of the ground and of what stands on it, also a little further on. Whoever flies lower than that is seen from
-    // further back: a picture shows about twelve degrees below its middle for sure.
-    const spot = (back) => ({ x: pos.x + Math.cos(h) * side - Math.sin(h) * back, z: pos.z + Math.sin(h) * side + Math.cos(h) * back });
-    const clearAt = ({ x, z }) => { let y = -Infinity; for (let on = 0; on <= 900; on += 30) { const a = x + Math.sin(h) * on, b = z - Math.cos(h) * on; y = Math.max(y, state.world.getGroundHeight(a, b) + 90, (state.world.getObstacleHeight?.(a, b) ?? -Infinity) + 50); } return y; };
-    let at = spot(behind), low = clearAt(at);
-    for (let i = 0; i < 3 && low > pos.y; i++) { at = spot(Math.max(behind, (low - pos.y) * 5)); low = clearAt(at); }
-    const { x, z } = at;
-    // no higher than this aircraft flies well, and as fast as the thin air there asks for
-    const liner = state.def.spec.category === 'airliner', y = Math.max(Math.min(pos.y, liner ? 11000 : 14000), low), need = own * Math.exp(y / 18000);
-    place({ x, z, heading: h, altitude: y, speed: Math.min(THREE.MathUtils.clamp(Math.hypot(vel.x, vel.z), need * 0.9, need * 1.4), liner ? 240 : 400) });
-    if (open) toggle();      // (it lies over the stick on a phone)
-    hud.showMessage($t`${o.player.name} ile yan yanasın`, 2000);
-  }
   const ground = createGround({ getGroundHeight: (x, z) => state.world.getGroundHeight(x, z) });
   const report = createReport({ client, others });
   const clock = createSendClock(), nextEpoch = () => { mine.epoch = (mine.epoch + 1) & 255; due = -1; };
-  const airborne = (o) => o.track.newest && !(o.track.newest.flags & (FLAG.ground | FLAG.crashed));
 
   /** On the small and the big map: everybody who can be found, never a ghost. */
   function chart(c, PX, PY, big, size, scale) {
@@ -379,7 +359,7 @@ export function createOnline({ spawns = [], client, state, scene, camera, canvas
     const on = client.link === 'on'; for (const b of [addBot, teamsKey, ...teamKeys, ...botKeys]) b.disabled = !on;
     if (over) { noteText.textContent = `${whyText(told)} ${$t('Uçuşun tek başına sürüyor.')}`; }
     const people = n - client.players.filter((p) => p.bot).length;
-    const more = over ? '' : [onMe && $t`Sana kilitlenen: ${onMe}.`, after && $t`Peşinde: ${after}.`, !reachable() ? $t('Bu sayfa yalnız bu bilgisayarda açılıyor. Link başka bir cihazda çalışmaz.') : people < 2 && !roomsAt() && `${homeOnly()} ${$t('Açılmazsa VPN’i kapat, bu bilgisayarın güvenlik duvarında izin ver.')}`, client.locked && people < 2 && $t('Oda şifreli: arkadaşlarına şifreyi de söyle.'), others.size && state.def.spec.category === 'helicopter' && $t('Helikopterle kimsenin yanına ışınlanamazsın.')].filter(Boolean).join(' ');
+    const more = over ? '' : [onMe && $t`Sana kilitlenen: ${onMe}.`, after && $t`Peşinde: ${after}.`, !reachable() ? $t('Bu sayfa yalnız bu bilgisayarda açılıyor. Link başka bir cihazda çalışmaz.') : people < 2 && !roomsAt() && `${homeOnly()} ${$t('Açılmazsa VPN’i kapat, bu bilgisayarın güvenlik duvarında izin ver.')}`, client.locked && people < 2 && $t('Oda şifreli: arkadaşlarına şifreyi de söyle.')].filter(Boolean).join(' ');
     if (warn.textContent !== more) warn.textContent = more;
     seat();
     if (!open) return;
@@ -393,7 +373,6 @@ export function createOnline({ spawns = [], client, state, scene, camera, canvas
       o.out.style.display = client.owner === client.slot ? '' : 'none';
       o.move.style.display = client.teams && client.owner === client.slot ? '' : 'none';
       for (const b of [o.lock, o.out, o.move]) b.disabled = !on;
-      o.go.style.display = found && airborne(o) && state.def.spec.category !== 'helicopter' ? '' : 'none';
     }
   }
 
@@ -453,7 +432,7 @@ export function createOnline({ spawns = [], client, state, scene, camera, canvas
       const ahead = air ? -40 * k : 60 * k, side = air ? (k % 2 ? 1 : -1) * 70 * Math.ceil(k / 2) : 0;       // (on a runway: in a row down the line)
       return { ...s, x: s.x + sin * ahead + cos * side, z: s.z - cos * ahead + sin * side };
     },
-    restarted() { combat?.release(); nextEpoch(); jumpedAt = panelAt; },
+    restarted() { combat?.release(); nextEpoch(); },
     fly(dt, at) {
       if (clock.step(dt, at, state.paused || state.halted || state.view.crashed)) nextEpoch();
       mine.t = clock.t;
@@ -489,11 +468,6 @@ export function createOnline({ spawns = [], client, state, scene, camera, canvas
       }
       if (at - panelAt > 0.25 || at < panelAt || order.length !== others.size) {
         order = [...others.values()].sort((a, b) => a.d - b.d);
-        for (const o of order) {      // (somebody pressed "fly there" with this player's name)
-          const near = o.seen && isTarget(o.player) && o.d < 1000;
-          if (near && o.was > 4000 && at - jumpedAt > 3) say($t`${o.player.name} yanına geldi`);
-          if (o.seen) o.was = o.d;
-        }
         for (const o of order) { const t = isTarget(o.player) ? far(o.d) : ''; if (o.tagText !== t) { o.tagFar.textContent = o.tagText = t; const long = o.player.name.length + t.length + (o.tagMark.textContent.length); o.w = (touch() ? 14 + 5.9 * long : 20 + 7.4 * long) + (o.player.team ? 21 : 0); } }
       }
       report.frame(at, paced);

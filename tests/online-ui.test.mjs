@@ -94,15 +94,15 @@ online.show(now, 0.016); online.show(now + 0.3, 0.016);
 const rows = panel.querySelectorAll('.gko-row'), tags = hud.element.querySelectorAll('.gko-tag');
 assert.match(rows[0].textContent, /Ada · F-4E?.*Silahsız · \d/); assert.match(rows[1].textContent, /Can · F-22A?.*Hayalet/); assert.doesNotMatch(rows[1].querySelector('small').textContent, /\d/, 'no distance to a ghost');
 assert.match(tags[0].textContent, /^Ada\d+ m$/); assert.equal(tags[1].textContent, 'Can', 'its name alone, close by');
-assert.equal(rows[0].querySelector('button').getAttribute('aria-label'), 'Yanına git: Ada');
+assert.equal(rows[0].querySelector('button').getAttribute('aria-label'), 'Kilitlen: Ada');
 const names = []; chart({ save() {}, restore() {}, beginPath() {}, moveTo() {}, lineTo() {}, closePath() {}, stroke() {}, fill() {}, strokeText() {}, fillText(t) { names.push(t); } }, (x) => x, (z) => z, true);
 assert.deepEqual(names, ['Ada'], 'a ghost is on nobody\'s map');
-rows[1].querySelector('button').onclick(); assert.equal(placed, null, 'nobody flies to a ghost'); rows[0].querySelector('button').onclick(); assert.ok(placed.altitude >= 1000);
+for (const row of rows) assert.doesNotMatch(row.textContent, /Yanına git|Fly there/);
 // whose room it is, locking on, a bot over high ground
 {
   const btn = (row, t) => row.querySelectorAll('button').find((b) => b.getAttribute('aria-label').startsWith(t)), say = (marks, extra = []) => { WebSocket.last.onmessage({ data: JSON.stringify({ type: 'players', owner: 0, players: [{ slot: 0, name: 'Pilot 1', aircraft: 'f16', mode: 'unarmed', here: true, mark: marks[0] }, { ...players[0], mark: marks[1] }, { ...players[1], mark: null }, ...extra] }) }); now += 1; online.show(now, 0.016); };
-  if (panel.hidden) pill.onclick();      // (closed by flying to somebody)
-  sent.length = 0; btn(rows[0], 'Kilitlen').onclick(); assert.deepEqual(sent, [{ type: 'mark', slot: 1 }]); assert.equal(btn(rows[1], 'Kilitlen').style.display, 'none', 'never on to a ghost');
+  assert.equal(panel.hidden, false);
+  sent.length = 0; btn(rows[0], 'Kilitlen').onclick(); assert.deepEqual(sent, [{ type: 'mark', slot: 1 }]); assert.equal(placed, null, 'selecting a pilot must never relocate the aircraft'); assert.equal(btn(rows[1], 'Kilitlen').style.display, 'none', 'never on to a ghost');
   say([1, 0]); assert.match(tags[0].textContent, /◎ sen/); assert.ok(said.includes('Ada sana kilitlendi')); assert.equal(btn(rows[0], 'Kilitlen').textContent, 'Bırak'); sent.length = 0; btn(rows[0], 'Kilitlen').onclick(); assert.deepEqual(sent, [{ type: 'mark', slot: null }]); const n = said.length; say([null, 0]); assert.equal(said.length, n, 'said once'); assert.doesNotMatch(tags[0].textContent, /◎/);
   sent.length = 0; btn(rows[0], 'Çıkar').onclick(); assert.deepEqual(sent, [], 'a person: asked again first'); btn(rows[0], 'Çıkar').onclick(); assert.deepEqual(sent, [{ type: 'away', slot: 1, name: 'Ada' }]);
   state.world.getGroundHeight = (x) => (x > 2000 ? 1500 : 0); sent.length = 0; panel.children.find((b) => b.textContent === 'Bot ekle').onclick(); assert.equal(sent[0].type, 'bot'); assert.ok(sent[0].y >= 1950, 'clear of the hill on its way');

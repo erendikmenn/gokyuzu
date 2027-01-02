@@ -1727,7 +1727,7 @@ function checkDisplayTip(fv, dt) {
   }
 }
 
-let placeAt = null;   // (online: next to another player instead of at the start)
+let placeAt = null;   // (online: server-assigned departure runway)
 function resetFlight() {
   if (!placeAt && state.online?.waiting()) return;
   // A worker may already have swapped tanks. Reset against the confirmed
@@ -1750,7 +1750,7 @@ function resetFlight() {
   const load=s.gate && state.gateLoad;
   if (state.mission) state.mission.resetFlight();   // missions hook: the mission's start state, objectives and failures
   else {
-    state.view.reset({ x: s.x, z: s.z, heading: s.heading, altitude: s.altitude, speed: s.altitude ? (s.hover && state.def.spec.category === 'helicopter' ? 0 : placeAt?.speed ?? state.def.spec.spawnSpeed) : undefined }, state.world, load?.initial || state.dispatch || {});
+    state.view.reset({ x: s.x, z: s.z, heading: s.heading, altitude: s.altitude, speed: s.altitude ? (s.hover && state.def.spec.category === 'helicopter' ? 0 : state.def.spec.spawnSpeed) : undefined }, state.world, load?.initial || state.dispatch || {});
     if(load)load.shutDownAtGate(state.view);
   }
   if (landing) landing.reset();

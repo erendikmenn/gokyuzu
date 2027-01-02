@@ -96,7 +96,7 @@ try {
     await page.context().close();
   } else if (value('join')) {
     const p = await open(value('join') + `&quality=${quality}`, kept[9]); say('invitation', await title(p, 'Odaya katıl')); const t = performance.now(); await p.click('.gkol-go'); await flying(p); say('from the button to flying, ms', Math.round(performance.now() - t));
-    await meter(p); await p.waitForTimeout(8000); await panel(p); say('who is here', await names(p)); await press(p, 'Yanına git').catch((e) => say('join somebody', e.message)); await p.waitForTimeout(6000); await p.screenshot({ path: path.join(out, 'guest.png') }); say('together', await measure(p, secs * 1000)); await p.close();
+    await meter(p); await p.waitForTimeout(8000); await panel(p); say('who is here', await names(p)); await panel(p, false); await p.waitForTimeout(6000); await p.screenshot({ path: path.join(out, 'guest.png') }); say('together', await measure(p, secs * 1000)); await p.close();
   } else if (value('host')) {
     const p = await open(menu, kept[0]); say('opened, ms', await start(p)); await again(p); const room = new URL(p.url()).searchParams.get('oda'), own = await p.evaluate(() => window.__reports.length); void own;
     const bots = await crowd(room, 1, Number(value('players', 6)), 0); fs.writeFileSync(value('host'), `${site}/?map=ist&oda=${room}`); say('room', 'open'); await meter(p);
