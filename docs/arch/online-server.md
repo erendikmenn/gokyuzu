@@ -70,6 +70,8 @@ Do it with `-var running=false` at first: a machine that starts before its name 
 
 **Trying it as players have it.** `AWS_PROFILE=… node tools/online/live.mjs https://<host> https://<a page's address> --rooms 3` flies full rooms from one computer: password, bots, marks, a dropped line, sending away, then ping and how late the others are drawn. Its players are members made through the pool's administration (`test-members.mjs`), with addresses nobody has and no mail, removed at the end; `--remove` takes away any that stayed. One address may hold 40 lines and four rooms, and open ten rooms in ten minutes.
 
+**How many rooms it holds.** `tools/online/load.mjs`, bundled and run on the machine itself in January 2027 next to the players it made: ten full rooms (80 players) took 15 % of one of its two processors, a step at most 1.8 ms of the 8.3 there are, 1.3 MB a second going out, and every player got the others' places within 9 ms (the program's own beat). Caddy, which was not in that, needs somewhat more than the program. So `rooms` can be raised; what grows with it is the traffic's cost.
+
 ## Another account
 
 Set up as above with the other account's values and `-var running=false`, copy `logs/` and `certificate/` into the new bucket **before** the first machine starts (it reads them only then, and writes its own over them later), move the A record, start the machine, then empty the bucket and `terraform destroy` in the old one (the pool is protected: `prevent_destroy` and `deletion_protection` are taken out by hand). Members move as a list of addresses and names imported into the new pool; with no passwords to lose, they only sign in once more. Their numbers change.
