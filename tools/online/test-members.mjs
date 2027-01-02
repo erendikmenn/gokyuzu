@@ -1,7 +1,7 @@
 // Members for tests on the real server, where nobody gets in without an account. Only somebody with the rights of the AWS account can make
 // them: no mail is sent, each gets a random password that is kept nowhere, and remove() deletes them. Their addresses end in .invalid.
 //
-//   AWS_PROFILE=… node tools/online/test-members.mjs <count> <file>     writes their sessions (good for an hour) to a file for another computer; --pages: as a page keeps them (players.mjs)
+//   AWS_PROFILE=… node tools/online/test-members.mjs <count> <file>     writes their sessions (good for an hour) to a file for another computer; --pages: as a page keeps them (players.mjs), good until --remove
 //   AWS_PROFILE=… node tools/online/test-members.mjs --remove           deletes every test member that is left
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';

@@ -2810,7 +2810,7 @@ export const texts = {
   'Kod gönder': 'Send the code',
   'Kodu yaz': 'Enter the code',
   'Üye ol': 'Become a member',
-  '$0 adresine kod gönderdik, 15 dakika içinde yaz. Gelmediyse: Adres doğru mu? Spam klasöründe mi? Yoksa biraz sonra yeni kod iste.': 'We sent a code to $0. Enter it within 15 minutes. Not there? Is the address right? Is it in the spam folder? If not, ask for a new one a little later.',
+  '$0 adresine kod gönderdik, 15 dakika içinde yaz. Adres doğru mu? Yanlışsa “Yeni kod iste” ile düzelt. Kod gelmediyse spam klasörüne bak.': 'We sent a code to $0. Enter it within 15 minutes. Is the address right? If not, correct it with “Ask for a new code”. No code yet? Look in the spam folder.',
   'Online uçmak için üye olman gerekir. Şifre yok: e-postana gelen kodla girersin. Tek başına uçmak için üyelik gerekmez.': 'You need to be a member to fly online. There is no password: you sign in with a code sent to your e-mail. Flying alone needs no membership.',
   'Bir isim yaz.': 'Enter a name.',
   'Bekle…': 'Wait…',

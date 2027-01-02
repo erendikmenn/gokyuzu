@@ -101,7 +101,7 @@ const mail = readFileSync(new URL('../infra/online/terraform/mail.tf', import.me
   const words = set.match(/description = "([^"]*)"/)[1]; assert.match(words, /^[\w+=:#@/\-,.][\w+=:#@/\-,.\s]+[\w+=:#@/\-,.]$/, 'WAF takes no other letters, and no plan says so');
   // the share: 30 back and 570 held back close it, 16 back and 584 that arrived do not
   const sum = alarm.match(/expression\s*= "(IF.*)"\n/)[1].replace('${each.value.share}', '0.05'), many = (some, arrived) => Function('IF', 'FILL', 'some', 'arrived', `return ${sum}`)((a, b, c) => (a ? b : c), (a) => a, some, arrived); assert.equal(many(30, 0), 30); assert.equal(many(16, 584), 0); assert.equal(many(31, 569), 31);
-  assert.match(set, /ignore_changes = \[regular_expression\]/); assert.match(rule, /block \{/); assert.match(rule, /arn = aws_wafv2_regex_pattern_set\.stopped\.arn/); assert.match(rule, /x-amz-target/); assert.match(rule, /"LOWERCASE"/); assert.match(rule, /Access-Control-Allow-Origin/); assert.match(signup, /SignUpsStoppedException/);
+  assert.match(set, /ignore_changes = \[regular_expression\]/); assert.match(rule, /block \{/); assert.match(rule, /arn = aws_wafv2_regex_pattern_set\.stopped\.arn/); assert.match(rule, /x-amz-target/); assert.match(rule, /"LOWERCASE"/); assert.match(rule, /Access-Control-Allow-Origin/); assert.match(signup, /SignUpsStoppedException", message = "stopped"/);
   const open = set.match(/regex_string = "([^"]+)"/)[1]; assert.ok(readFileSync(new URL('../tools/online/signups.mjs', import.meta.url), 'utf8').includes(`OPEN = '${open}'`)); for (const w of page) assert.ok(!new RegExp(open).test(`awscognitoidentityproviderservice.${w}`.toLowerCase()));
 }
 console.log('online-machine: ok');

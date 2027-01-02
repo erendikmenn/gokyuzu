@@ -34,7 +34,7 @@ const CSS = `
 .gkol .gkol-fire{margin-top:3px;color:#ffd2b3}
 .gkol .gkol-go{border-radius:12px;background:linear-gradient(105deg,#ff7143,#ffae57);color:#111924;padding:13px 18px;font-size:18px;font-weight:800}
 .gkol .gkol-go:disabled{background:#4a5564;color:#cfdde9;cursor:default}
-@media(max-height:560px){.gkol{width:min(820px,96vw)}.gkol header{padding:11px 18px}.gkol h2{font-size:24px;margin:2px 0}.gkol form{padding:11px 18px 14px;gap:10px;grid-template-columns:1fr 1fr}.gkol .gkol-foot{margin:0 -18px -14px;padding:8px 18px 10px}.gkol-wide{grid-column:1/-1}}
+@media(max-height:560px){.gkol{width:min(820px,96vw)}.gkol header{padding:11px 18px}.gkol h2{font-size:24px;margin:2px 0}.gkol form{padding:11px 18px 14px;gap:10px;grid-template-columns:1fr 1fr}.gkol .gkol-foot{margin:0 -18px -14px;padding:8px 18px 10px;display:flex;flex-wrap:wrap}.gkol .gkol-bad{flex:1 0 100%}.gkol .gkol-go{flex:1}.gkol-wide{grid-column:1/-1}}
 `;
 /** The window of the lobby and of the door: run(setUp, dialog) shows it until finish(result). Its keys are not the game's. */
 export function lobbyDialog() {

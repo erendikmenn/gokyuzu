@@ -9,7 +9,7 @@ import { createVerifier } from '../infra/online/auth.mjs';
 const POOL = 'https://pool.example/', ISSUER = `${POOL}p`, why = async (p) => { try { await p; } catch (e) { return e.why; } return 'nothing'; };
 let t = Date.now(), cut = false, slow = false, closed = false;
 const pool = fakePool({ issuer: ISSUER, now: () => t });
-const poolFetch = async (url, o) => { if (cut) throw new Error('no line'); if (slow) return { ok: false, status: 429, text: async () => '{"__type":"TooManyRequestsException","message":"slow"}' }; if (closed && /\.(SignUp|ResendConfirmationCode|UpdateUserAttributes)$/.test(o.headers['X-Amz-Target'])) return { ok: false, status: 429, text: async () => '{"__type":"SignUpsStoppedException","message":"stopped"}' }; const r = pool.call(o.headers['X-Amz-Target'], JSON.parse(o.body)); return { ok: r.status === 200, text: async () => JSON.stringify(r.body) }; };
+const poolFetch = async (url, o) => { if (cut) throw new Error('no line'); if (slow) return { ok: false, status: 429, text: async () => '{"__type":"TooManyRequestsException","message":"slow"}' }; if (closed && /\.(SignUp|ResendConfirmationCode|UpdateUserAttributes)$/.test(o.headers['X-Amz-Target'])) return { ok: false, status: 429, text: async () => '{"__type":"ForbiddenException","message":"stopped"}' }; const r = pool.call(o.headers['X-Amz-Target'], JSON.parse(o.body)); return { ok: r.status === 200, text: async () => JSON.stringify(r.body) }; };
 const shelf = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k), m }; };
 const store = shelf(), make = (o) => createMembers({ url: POOL, client: 'app', fetch: poolFetch, store, now: () => t, ...o }), last = () => pool.mails.at(-1);
 const verify = createVerifier({ issuer: ISSUER, client: 'app', fetch: async () => ({ ok: true, json: async () => pool.keys() }), now: () => t });
@@ -45,6 +45,8 @@ assert.equal(await back.code(last().code), false, 'the address is proved, a seco
   const s = make({ store: shelf() }); await make({ store: shelf() }).join('yarim@mail.example', 'Yarim'); closed = true;
   assert.equal(await why(s.join('yeni@mail.example', 'Yeni')), 'closed'); assert.equal(await why(s.join('yarim@mail.example', 'Yarim')), 'closed'); assert.equal(await why(s.signIn('yarim@mail.example')), 'unfinished');
   await s.signIn('can@mail.example'); assert.equal(await s.code(last().code), true); assert.equal(await why(s.rename('Can B')), 'closed'); assert.deepEqual(s.now, { name: 'Can' }); assert.ok(await s.session()); closed = false;
+  const half = make({ store: shelf(), fetch: async (u, o) => { closed = /Resend/.test(o.headers['X-Amz-Target']); try { return await poolFetch(u, o); } finally { closed = false; } } }); assert.equal(await why(half.join('yarim@mail.example', 'Yarim')), 'closed', 'between the two calls');
+  const busy = make({ store: shelf(), fetch: async (u, o) => { slow = /Resend/.test(o.headers['X-Amz-Target']); try { return await poolFetch(u, o); } finally { slow = false; } } }); assert.equal(await why(busy.signIn('yarim@mail.example')), 'slow');
 }
 // ---- signed out, ended from afar, deleted
 back.signOut(); assert.equal(back.now, null); assert.equal(await back.session(), null);

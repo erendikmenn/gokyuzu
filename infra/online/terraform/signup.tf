@@ -131,7 +131,7 @@ resource "aws_wafv2_web_acl" "members" {
       sampled_requests_enabled   = false
     }
   }
-  custom_response_body {
+  custom_response_body { # (the pool passes on the message alone, under a name of its own)
     key          = "stopped"
     content_type = "APPLICATION_JSON"
     content      = jsonencode({ __type = "SignUpsStoppedException", message = "stopped" })
