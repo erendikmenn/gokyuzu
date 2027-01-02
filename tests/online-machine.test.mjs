@@ -46,6 +46,7 @@ assert.equal(readFileSync(join(dir, 'ran'), 'utf8').split('\n').filter(Boolean).
   const r = spawnSync('bash', ['-c', keep, 'online-keep', 'journal'], { encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } }); assert.equal(r.status, 0, r.stderr);
   const open = (f) => spawnSync('gzip', ['-dc', join(kept, f)], { encoding: 'utf8' }).stdout; assert.equal(open(`${day}.jsonl.gz`), 'today\n'); assert.equal(readFileSync(join(kept, 'summary.jsonl'), 'utf8'), 'all\n');
   assert.match(readFileSync(join(dir, 'aws'), 'utf8'), /s3 sync \/var\/lib\/caddy\/ .*--no-follow-symlinks/);
+  stand('aws', 'exit 1'); assert.equal(spawnSync('bash', ['-c', keep, 'online-keep'], { env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } }).status, 1, 'a store that takes nothing is no success');
   const unit = text.match(/online-geo\.service <<'C'\n([\s\S]*?)\nC\n/)[1]; assert.match(unit, /^User=online$/m); assert.doesNotMatch(scripts['online-geo'], /chown/);
 }
 // ---- whoever proves an address gets a password nobody knows (proved.mjs), with a stand-in for Amazon's library
@@ -64,8 +65,12 @@ assert.equal(readFileSync(join(dir, 'ran'), 'utf8').split('\n').filter(Boolean).
 // ---- every minute: a program that could not be fetched when the machine was set up is fetched then, and only then
 {
   const opt = mkdtempSync(join(tmpdir(), 'online-minute-')), log = join(opt, 'did'); stand('online-update', `echo update >> '${log}'`); stand('timeout', `echo "timeout $1" >> '${log}'; shift; "$@"`); stand('curl', 'exit 1'); stand('date', 'echo 07');
-  const minute = scripts['online-minute'].replaceAll('/opt/online/', `${opt}/`).replaceAll('/run/online-silent', join(opt, 'silent')).replaceAll('/usr/local/bin/', ''), go = () => { writeFileSync(log, ''); spawnSync('bash', ['-c', minute], { env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } }); return readFileSync(log, 'utf8'); };
+  const minute = scripts['online-minute'].replaceAll('/opt/online/', `${opt}/`).replaceAll('/run/online-silent', join(opt, 'silent')).replaceAll('/run/online-restarts', join(opt, 'restarts')).replaceAll('/usr/local/bin/', ''), go = () => { writeFileSync(log, ''); spawnSync('bash', ['-c', minute], { env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } }); return readFileSync(log, 'utf8'); };
+  const starts = (n) => stand('systemctl', `echo ${n}`), kept = (code) => stand('online-keep', `exit ${code}`), told = () => go().split('\n').filter((l) => l.includes('Trouble')).length; starts(0); kept(0);
   assert.equal(go(), 'timeout 120\nupdate\n'); writeFileSync(join(opt, 'server.mjs'), ''); assert.equal(go(), '');
+  // it ended by itself and was started again: said once; so are measurements that were not put away, every quarter of an hour
+  stand('aws', `echo "aws $*" >> '${log}'`); assert.equal(told(), 0); starts(2); assert.equal(told(), 1); assert.equal(told(), 0); starts(0); assert.equal(told(), 0, 'started anew by hand'); starts(1); assert.equal(told(), 1);
+  kept(1); assert.equal(told(), 0); stand('date', 'echo 15'); assert.equal(told(), 1); kept(0); assert.equal(told(), 0);
 }
 // ---- the codes (mail.tf): what counts as what, twice the same only once, and no address is written (count.mjs)
 const mail = readFileSync(new URL('../infra/online/terraform/mail.tf', import.meta.url), 'utf8'), signup = readFileSync(new URL('../infra/online/terraform/signup.tf', import.meta.url), 'utf8');

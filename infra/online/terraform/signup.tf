@@ -166,6 +166,22 @@ resource "aws_wafv2_web_acl_association" "members" {
   web_acl_arn  = aws_wafv2_web_acl.members.arn
 }
 
+# Signing up is closed for everybody while this one is over its limit, also when a few addresses do it on purpose.
+resource "aws_cloudwatch_metric_alarm" "crowded" {
+  alarm_name          = "${var.name}-crowded"
+  alarm_description   = "Sign-ups were turned away because there were too many from everywhere together (signups). See docs/arch/online-server.md, Who may sign up."
+  namespace           = "AWS/WAFV2"
+  metric_name         = "BlockedRequests"
+  dimensions          = { WebACL = aws_wafv2_web_acl.members.name, Region = var.region, Rule = "${var.name}-mail-all" }
+  statistic           = "Sum"
+  period              = 300
+  evaluation_periods  = 1
+  threshold           = 0
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_sns_topic.warn.arn]
+}
+
 # More new members in a day than the game has had so far: somebody makes them up, or it is time to raise `signups` and this.
 resource "aws_cloudwatch_metric_alarm" "signups" {
   alarm_name          = "${var.name}-signups"

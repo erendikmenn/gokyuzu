@@ -82,6 +82,11 @@ variable "mail" {
   sensitive   = true
   description = "Where warnings go (spending, a server that does not answer)."
 }
+variable "cost_tag" {
+  type        = bool
+  default     = false
+  description = "Count the costs by the tag `project`, for the budget: true from a day after the first apply (watch.tf)."
+}
 variable "budget_usd" {
   type    = number
   default = 100

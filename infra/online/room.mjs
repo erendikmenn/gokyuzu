@@ -2,7 +2,7 @@
 // aircraft's places. No sockets and no timers here: server.mjs hands in connections and calls tick(); tests/online-room.test.mjs
 // does the same by hand.
 //
-//   rooms = createRooms({ now, log })       now() in ms, monotonic; log(what, conn, details): 'open' | 'enter' | 'mode' | 'report' | 'leave' | 'refused' | 'closed'
+//   rooms = createRooms({ now, log })       now() in ms, monotonic; log(what, conn, details): 'open' | 'enter' | 'mode' | 'report' | 'leave' | 'refused' | 'struck' (put out for what it kept sending)
 //   link = rooms.open({ ip, send(data), close(code), waiting(), rtt() })      link.message(data, isBinary)  link.closed()
 //   rooms.tick()                            120 times a second: passes on what came in, lets places and rooms run out
 //   rooms.forget(id)                        as if this server had been started again (tests)
@@ -151,9 +151,9 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
   }
 
   function open(conn) {
-    let room = null, me = null, strikes = 0, struckAt = now();
+    let room = null, me = null, out = false, strikes = 0, struckAt = now();
     const stateOk = bucket(L.statesPerSec, L.stateBurst, now), textOk = bucket(L.textsPerSec, L.textBurst, now);
-    const strike = () => { const t = now(); strikes = Math.max(0, strikes - (t - struckAt) * L.strikeFade / 1000) + 1; struckAt = t; if (strikes >= L.strikes) conn.close(1008); };
+    const strike = () => { const t = now(); strikes = Math.max(0, strikes - (t - struckAt) * L.strikeFade / 1000) + 1; struckAt = t; if (strikes >= L.strikes) { if (!out) log('struck', conn, {}); out = true; conn.close(1008); } };
     const no = (why) => { conn.send(JSON.stringify({ type: 'no', why })); if (why !== 'wait') log('refused', conn, { why }); };
     let reportAt = -Infinity;
 
