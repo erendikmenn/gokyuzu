@@ -1808,7 +1808,7 @@ export function createNavMap({ hud, route }) {
       if (returnBase && flight?.position) drawReturnBase(c, returnBase, flight.position, PX, PY, size, size, true);
       drawGround(c,PX,PY,true);
       if (refuel) refuel(c, PX, PY);
-      others?.(c, PX, PY, false);
+      others?.(c, PX, PY, false, size, scale);
     },
   };
   if (hud && hud.mountMap) hud.mountMap(root);

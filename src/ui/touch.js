@@ -328,7 +328,7 @@ function createControls(hudRoot, { input, hud, getState }) {
   const rot = el('div', 'gkx-rot', document.body);
   rot.innerHTML = ROT_SVG;
   el('h2', null, rot, $t('Telefonu yan çevir'));
-  el('p', null, rot, $t('Uçuş kontrolleri yatay ekranda: sol başparmak çubuk, sağ başparmak gaz. Uçuş bu sırada duraklatıldı.'));
+  const rotateText = el('p', null, rot, $t('Uçuş kontrolleri yatay ekranda: sol başparmak çubuk, sağ başparmak gaz. Uçuş bu sırada duraklatıldı.'));
   // social-app webviews often cannot turn to landscape (live telemetry 23-27 Sep 2026: 2 of 180 pages of the X app on
   // iPhone and 5 of 141 on Android opened in landscape, against 27 % in Safari and 18 % in Chrome; 0 of 111 X iPhone
   // flights and 6 of 50 X Android flights took off, 64 % in Chrome from portrait): the prompt shows the way out
@@ -390,7 +390,8 @@ function createControls(hudRoot, { input, hud, getState }) {
   const setState = (o, cls) => { if (o.cls !== cls) { o.b.classList.remove('on', 'amber', 'hot'); if (cls) o.b.classList.add(cls); o.cls = cls; } };
 
   // top left: game / view
-  const bPause = button('pause', 'pause', '', { onDown: act('pause'), title: $t('Duraklat') });
+  const bPause = button('pause', 'pause', '', { onDown: () => { if (!getState().online) input.trigger('pause'); }, title: $t('Duraklat') });
+  bPause.b.addEventListener('click', () => { if (getState().online) input.trigger('menu'); });
   const bMap = button('map', 'map', $t('HARİTA'), { onDown: act('map') });
   const bCam = button('camera', 'camera', $t('KAMERA'), { onDown: act('camera') });
   const bView = button('view', 'cockpit', $t('KOKPİT'), { onDown: act('view') });
@@ -795,7 +796,7 @@ function createControls(hudRoot, { input, hud, getState }) {
     rot.classList.toggle('on', portrait && flightRef.f != null);
     if (iab && !rotSeen && rot.classList.contains('on')) { rotSeen = true; trackEvent('iab', { id: iab.id, st: 'rot' }); }
     const s = getState();
-    if (portrait && s.flying && !s.paused && !autoPaused) { autoPaused = true; input.trigger('pause'); }
+    if (!s.online && portrait && s.flying && !s.paused && !autoPaused) { autoPaused = true; input.trigger('pause'); }
     else if (!portrait && autoPaused) { autoPaused = false; if (getState().paused) input.trigger('pause'); }
   }
   // leaving the page (app switch, notification, lock) pauses the flight and lets go of every control
@@ -812,7 +813,7 @@ function createControls(hudRoot, { input, hud, getState }) {
     if (!document.hidden) return;
     releaseAll();
     const s = getState();
-    if (s.flying && !s.paused) input.trigger('pause');
+    if (!s.online && s.flying && !s.paused) input.trigger('pause');
   });
   window.addEventListener('blur', releaseAll);
   window.addEventListener('resize', layout);
@@ -854,9 +855,16 @@ function createControls(hudRoot, { input, hud, getState }) {
     const s = getState();
     // a flight that became live behind the portrait prompt (started in portrait: orient() ran while it was loading) is
     // paused like one turned upright; it ran on at 15 simulation steps / s with nobody at the controls (air starts)
-    if (!autoPaused && s.flying && !s.paused && rot.classList.contains('on')) { autoPaused = true; input.trigger('pause'); }
+    if (!s.online && !autoPaused && s.flying && !s.paused && rot.classList.contains('on')) { autoPaused = true; input.trigger('pause'); }
     // tilt: the pose the phone is held in when the flight resumes becomes the new neutral (it may have been put down)
     if (wasPaused && !s.paused && tiltOn) tilt.calibrate();
+    if (s.online && !bPause.b.dataset.online) {
+      rotateText.textContent = $t('Online uçuş sürüyor. Kontroller için telefonu yan çevir.');
+      bPause.b.dataset.online = 'yes';
+      bPause.b.title = $t('Ana menü');
+      bPause.b.setAttribute('aria-label', bPause.b.title);
+      bPause.b.textContent = '☰';
+    }
     wasPaused = !!s.paused;
     const nav = s.mapOpen;
     const hide = !!nav;

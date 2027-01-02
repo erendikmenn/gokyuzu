@@ -6,6 +6,20 @@
 export { names, patterns } from './en-names.js';
 
 export const texts = {
+  'VURAN PİLOT': 'SHOT DOWN BY',
+  'Online uçuş sürüyor. Kontroller için telefonu yan çevir.': 'Flight continues online. Rotate your phone to use the controls.',
+  'Online uçuş duraklatılamaz': 'Online flights cannot be paused',
+  'Kalkış · $0 · Pist sende': 'Cleared for takeoff · $0',
+  'Görünmez · $0 sn': 'Invisible · $0 s',
+  'RADAR KİLİDİ · $0': 'RADAR LOCK · $0',
+  'Uçağın düştü': 'Aircraft down',
+  'Hedef takibi · $0 sn': 'Tracked for $0 s',
+  'Kalkış sırası · $0': 'Takeoff queue · $0',
+  'İmleci rakibin üzerine getir': 'Point at an opponent',
+  'MENZİL DIŞI': 'OUT OF RANGE',
+  'HEDEFE DÖN': 'TURN TO TARGET',
+  'TOP + FÜZE': 'GUN + MISSILE',
+  'FÜZE HAZIR': 'MISSILE READY',
   'Harita yüklenemedi. Başka bir harita seç.': 'Map unavailable. Choose another map.',
   'HARİTA VE BAŞLANGIÇ': 'MAP AND START',
   'Başlangıç noktası seç.': 'Choose a starting point.',

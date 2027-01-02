@@ -451,7 +451,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
   const assist = () => (flightRef && flightRef.assist) || null;
   // telemetry `as` on the page's `fly` and `end` beacons (when src/core/telemetry.js applies event extras to them; the
   // outcome events take it from src/ui/tutorial.js): 1 = assisted flight on, 0 = off (setting or a manual mission)
-  setEventExtras('fly', () => ({ as: assistWanted(storedSettings(), currentMission()) ? 1 : 0 }));
+  setEventExtras('fly', () => ({ as: !globalThis.__game?.online && assistWanted(storedSettings(), currentMission()) ? 1 : 0 }));
   setEventExtras('end', () => (flightRef ? { as: flightRef.assist && flightRef.assist.on ? 1 : 0 } : null));
 
   function layout() {
@@ -464,7 +464,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
   /** On / off from the setting and the mission (never writes the setting). */
   function apply(s, attaching = false) {
     settings = s || settings || loadSettings();
-    const want = assistWanted(settings, currentMission());
+    const want = !globalThis.__game?.online && assistWanted(settings, currentMission());
     const f = flight();
     // (only a change of this setting: M, H and the volume come here, too, and the layer may be resting for the virtual pilot of
     // src/refuel/runtime.js, which it would fight for the stick)

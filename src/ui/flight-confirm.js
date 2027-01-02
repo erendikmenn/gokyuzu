@@ -59,7 +59,7 @@ export function createFlightConfirmation(target) {
     shared.modalOpen = (shared.modalOpen || 0) + 1;
     // Rotation and app switching can change the player's pause while this dialog holds the sim.
     state.pauseAfterConfirm = state.paused;
-    state.paused = true;
+    if (!state.online) state.paused = true;
     audio.setPaused(true, 'confirm');
     try {
       const done = new Promise(resolve => box.addEventListener('close', resolve, { once:true }));

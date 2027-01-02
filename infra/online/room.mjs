@@ -11,7 +11,8 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { cleanName } from '../../src/net/names.js';
 import { sharedLoad } from '../../src/weapons/carry.js';
 import { VERSION, MAX_PLAYERS, HOLD_MS, MODES, ROOM_MAPS, AIRCRAFT, ROOM_RE, TEAMS, STATE, STATES, PING, RECORD, FLAG, GHOST_NEAR, LINES_MS, REPORT_MS, REPORT, PASS_MIN, PASS_MAX, isTarget, readState } from '../../src/online/protocol.js';
-import { ACTION, GUN, FLARE } from '../../src/online/armament.js';
+import { ACTION, GUN, MISSILE, FLARE, armed } from '../../src/online/armament.js';
+import { concealed, protectedLife, strip, down } from './departures.mjs';
 import { armour, fight, press } from './combat.mjs';
 import { FAR, botHome, botRecords, createBot, groundOf } from './bot.mjs';
 
@@ -26,7 +27,7 @@ function nearGhost(viewer, sample) {
   return x * x + y * y + z * z <= (GHOST_NEAR * 100) ** 2;
 }
 function visible(viewer, other) {
-  if (!other || other === viewer) return [];
+  if (!other || other === viewer || concealed(other)) return [];
   return !other.pending.length || isTarget(other) ? other.pending : other.pending.filter((r) => nearGhost(viewer, r));
 }
 
@@ -70,8 +71,10 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
   const ownerOf = (room) => { const o = room.places[room.owner]; if (!o || o.bot) room.owner = room.unownedTill > now() ? -1 : room.places.findIndex((p) => p && !p.bot); return room.owner; };      // (a room brought back waits a while for whoever opened it)
   const worldLimits = { ...L, reach: 21e6 };
   const bounds = (room) => room.map === 'world' ? worldLimits : L;
-  const markOf = (room, p) => { const o = p.mark === null ? null : room.places[p.mark]; if (!o || o === p || o.token !== p.marked || !isTarget(o) || (p.bot && room.teams && p.team === o.team)) p.mark = null; return p.mark; };
-  const listOf = (room) => room.places.flatMap((p) => (p ? [{ slot: p.slot, name: p.name, aircraft: p.aircraft, mode: p.mode, stores: p.stores, here: !!p.conn || !!p.bot, ...(p.bot && { bot: true }), ...(p.combat && { combat: true }), ...((p.combat || p.bot) && { hp: p.life.hp, score: p.life.score }), ...(room.teams && { team: p.team }), mark: markOf(room, p) }] : []));
+  const markOf = (room, p) => { const o = p.mark === null ? null : room.places[p.mark]; if (!o || o === p || o.token !== p.marked || !isTarget(o) || protectedLife(o) || protectedLife(p) || (p.bot && room.teams && p.team === o.team)) p.mark = null; return p.mark; };
+  const listOf = (room) => room.places.flatMap((p) => (p ? [{ slot: p.slot, name: p.name, aircraft: p.aircraft, mode: p.mode, stores: p.stores, here: !!p.conn || !!p.bot, ...(p.bot && { bot: true }), ...(p.combat && { combat: true }), ...((p.combat || p.bot) && { hp: p.life.hp, score: p.life.score,
+    ...(!p.life.hp && { queue: (room.line?.indexOf(p) ?? -1) + 1 }), ...(p.life.rolling && { runway: room.strip.id }),
+    ...(p.life.until && { protectedMs: Math.max(1, Math.ceil(p.life.until - now())) }) }), ...(room.teams && { team: p.team }), mark: markOf(room, p) }] : []));
   /** Where one more goes: to the team with fewer people (a bot: with fewer of all). */
   function teamFor(room, bot = false) {
     const more = (f) => TEAMS.map((c) => room.places.filter((p) => p && p.team === c && f(p)).length).reduce((blue, red) => red - blue), people = more((p) => !p.bot), all = more(() => true);
@@ -84,8 +87,8 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
   }
   /** What the bots see: everybody who is in the air. */
   const skyOf = (room, t) => ({ ground: room.ground, teams: room.teams, all: room.places.flatMap((p) => {
-    if (!p) return [];
-    if (p.bot) { const b = p.bot; return [{ slot: p.slot, team: p.team, bot: true, on: b.on, found: true, x: b.x, y: b.y, z: b.z, vx: b.dx * b.v, vy: b.dy * b.v, vz: b.dz * b.v }]; }
+    if (!p || !p.life.hp || (!p.bot && protectedLife(p))) return [];
+    if (p.bot) { const b = p.bot; return [{ slot: p.slot, team: p.team, bot: true, on: b.on, found: !protectedLife(p), x: b.x, y: b.y, z: b.z, vx: b.dx * b.v, vy: b.dy * b.v, vz: b.dz * b.v }]; }
     if (!p.conn || !p.last || p.last[2] & (FLAG.ground | FLAG.crashed)) return [];
     const { pos, vel } = readState(new DataView(p.last.buffer), 0), s = Math.min(0.3, (t - p.at) / 1000);
     return [{ slot: p.slot, team: p.team, bot: false, on: null, found: isTarget(p) && !(p.last[2] & FLAG.away), x: pos.x + vel.x * s, y: pos.y + vel.y * s, z: pos.z + vel.z * s, vx: vel.x, vy: vel.y, vz: vel.z }];
@@ -243,7 +246,8 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
         place = target.places[slot] = { slot, token: newId(), pending: [], last: null, at: 0, epochAt: -1e9, member: conn.member?.id ?? null };
       }
       place.life ??= armour();
-      Object.assign(place, { combat: m.combat === true, name: nameIn(target, place.slot, name.name), movedAt: now(), aircraft: m.aircraft, mode: m.mode, stores: sharedLoad(m.aircraft, m.stores), modeAt: now(), conn, ip: conn.ip, owns: owns || !!place.owns, pending: [], leftAt: 0, mark: null, markAt: -1e9 });
+      if (place.life.rolling) down(target, place, now());
+      Object.assign(place, { departures: m.departures === true, combat: m.combat === true, name: nameIn(target, place.slot, name.name), movedAt: now(), aircraft: m.aircraft, mode: m.mode, stores: sharedLoad(m.aircraft, m.stores), modeAt: now(), conn, ip: conn.ip, owns: owns || !!place.owns, pending: [], leftAt: 0, mark: null, markAt: -1e9 });
       place.team = !target.teams ? null : place.team || (TEAMS.includes(m.team) ? m.team : teamFor(target));
       // (`owns` stays when a page at home that has lost its key takes its place back)
       if (owns) {
@@ -251,8 +255,8 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
         if (target.lent.size || target.broughtLent.size) { target.lent.clear(); target.broughtLent.clear(); tellAway(target); }      // (whom somebody else sent away while the owner was gone may come again)
       }      // (whoever opened it has it again, also after a restart)
       room = target; me = place; log('enter', conn, { room: room.id, member: conn.member?.id ?? null, player: me.token, slot: me.slot, name: me.name, aircraft: me.aircraft, mode: me.mode, map: room.map, players: listOf(room).length });
-      conn.send(JSON.stringify({ type: 'welcome', combat: true, room: room.id, token: me.token, slot: me.slot, map: room.map, night: room.night, spawn: room.spawn, ...(room.back.route && { route: room.back.route }), players: listOf(room), owner: ownerOf(room), teams: room.teams, locked: !!room.lock, reopen: room.back, ...(!conn.member && owns && { key: m.key }) }));
-      const seen = room.places.filter((p) => p && p !== me && p.last && (isTarget(p) || nearGhost(me, p.last))).map((p) => p.last);
+      conn.send(JSON.stringify({ type: 'welcome', departures: true, combat: true, room: room.id, token: me.token, slot: me.slot, map: room.map, night: room.night, spawn: room.spawn, ...(room.back.route && { route: room.back.route }), players: listOf(room), owner: ownerOf(room), teams: room.teams, locked: !!room.lock, reopen: room.back, ...(!conn.member && owns && { key: m.key }) }));
+      const seen = room.places.filter((p) => p && p !== me && p.last && !concealed(p) && (isTarget(p) || nearGhost(me, p.last))).map((p) => p.last);
       if (seen.length) conn.send(packet(seen));
       everyone(room);
     }
@@ -260,12 +264,17 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
     function state(data) {
       if (!me || data.length !== 1 + RECORD) return strike();
       if (!stateOk()) return strike();
+      if (!me.life.hp) return;
       const r = Uint8Array.from(data.subarray(1)), v = new DataView(r.buffer), t = now();
       r[0] = me.slot; r[2] &= FLAGS;
       const x = v.getInt32(8, true) / 100, y = v.getInt32(12, true) / 100, z = v.getInt32(16, true) / 100;
       // A great-circle route can span half the Earth. Coordinates are signed centimetres.
       const { reach } = bounds(room);
       if (Math.abs(x) > reach || Math.abs(z) > reach || y < L.floor || y > L.roof) return strike();
+      // Ignore packets in transit from the previous flight. A departure
+      // starts with a real ground sample at the reserved threshold.
+      if (me.life.rolling && !me.last && (!(r[2] & FLAG.ground) || (r[2] & (FLAG.crashed | FLAG.away)) ||
+          Math.hypot(x - room.strip.x, z - room.strip.z) > 150)) return;
       if (!me.last) { me.movedAt = t; me.stood = [x, y, z]; }
       else {
         const o = new DataView(me.last.buffer), d = Math.hypot(x - o.getInt32(8, true) / 100, y - o.getInt32(12, true) / 100, z - o.getInt32(16, true) / 100);
@@ -274,6 +283,9 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
           me.epochAt = t;
         }
         if (Math.hypot(x - me.stood[0], y - me.stood[1], z - me.stood[2]) > L.idleM) { me.movedAt = t; me.stood = [x, y, z]; }
+      }
+      if ((r[2] & FLAG.crashed) && room.strip && me.departures && armed(me) && me.mode === 'armed') {
+        down(room, me, t); return;
       }
       me.last = r; me.at = t;
       conn.states = (conn.states || 0) + 1;
@@ -286,8 +298,8 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
         if (me && me.conn !== conn) return;                      // (the player went on over a newer line: this one has no say any more)
         if (binary) {
           if (data[0] === STATE) return state(data);
-          if (data[0] === ACTION && data.length === 2 && data[1] >= GUN && data[1] <= FLARE && me?.combat && actionOk()) {
-            return press(room, me, data[1], now());
+          if (data[0] === ACTION && (data.length === 2 || (data.length === 3 && data[1] === MISSILE && data[2] < MAX_PLAYERS)) && data[1] >= GUN && data[1] <= FLARE && me?.combat && actionOk()) {
+            return press(room, me, data[1], now(), data[2]);
           }
           if (data[0] === PING && data.length === 5 && textOk()) return conn.send(Uint8Array.from(data));
           return strike();
@@ -297,7 +309,9 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
         if (!m || typeof m !== 'object') return strike();
         if (m.type === 'enter') return enter(m);
         if (!me) return strike();
-        if (m.type === 'mode') {
+        if (m.type === 'strip') {
+          if (!room.strip && ownerOf(room) === me.slot && me.departures) room.strip = strip(m, bounds(room));
+        } else if (m.type === 'mode') {
           if (!MODES.includes(m.mode)) return strike();
           if (m.mode === me.mode) return;
           if (now() - me.modeAt < L.modeMs) return no('wait');
@@ -309,7 +323,7 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
           const o = Number.isInteger(m.slot) ? room.places[m.slot] : null;
           if (o && (o === me || !isTarget(o))) return no('wait');
           if ((o ? o.slot : null) === markOf(room, me)) return;
-          if (now() - me.markAt < L.markMs) return no('wait');
+          if (now() - me.markAt < (me.departures ? 180 : L.markMs)) return no('wait');
           me.markAt = now(); me.mark = o ? o.slot : null; me.marked = o ? o.token : null; everyone(room); log('mark', conn, { on: o ? (o.bot ? 'bot' : 'player') : null });
         } else if (m.type === 'bot') {
           if (ownerOf(room) !== me.slot) return no('wait');
@@ -363,6 +377,7 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
       const watched = room.places.some((p) => p?.conn), sky = watched && room.places.some((p) => p?.bot) && skyOf(room, t);
       for (const p of room.places) {
         if (!p) continue;
+        if (p.bot && !p.life.hp) continue;
         if (p.bot) { if (!watched) p.last = null; else { p.pending = botRecords(p.bot, p.slot, t, L.perTick, sky); const o = p.bot.on === null ? null : room.places[p.bot.on]; if (t - p.markAt >= L.botMarkMs && (p.mark !== (o ? o.slot : null) || (o && p.marked !== o.token))) { p.mark = o ? o.slot : null; p.marked = o ? o.token : null; p.markAt = t; left = true; } if (p.pending.length) { p.last = p.pending.at(-1); some = true; } } continue; }
         if (!p.conn && t - p.leftAt > HOLD_MS) { room.places[p.slot] = null; left = true; continue; }
         if (p.conn && t - p.movedAt > L.idleMs) { const old = p.conn; log('idle', old, {}); p.conn = null; room.places[p.slot] = null; old.close(4003); left = true; continue; }      // (a forgotten tab does not keep a room)
@@ -379,7 +394,7 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
       }
       if (lines && watched && listOf(room).length > 1) tell(room, { type: 'lines', ms: room.places.map((p) => p?.bot ? 0 : p?.conn?.rtt?.() ?? null) });
       if (room.owner < 0 && room.unownedTill && t >= room.unownedTill) { room.unownedTill = 0; left = true; }
-      if (left) everyone(room);
+      if (left || room.dirty) { room.dirty = false; everyone(room); }
       if (someone(room)) room.emptyAt = t;
       else if (t - room.emptyAt > L.emptyMs) rooms.delete(room.id);
     }

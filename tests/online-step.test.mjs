@@ -11,7 +11,7 @@ for (const m of src.matchAll(/^import (?:\* as (\w+)|(\w+)|\{([^}]*)\})/gm)) for
 for (const m of src.matchAll(/^(?:let|const) ([^;]*);/gm)) for (const n of m[1].matchAll(/(?:^|, )(\w+) =/g)) top.add(n[1]);
 const any = new Proxy(function () {}, { get: (_, k) => (k === Symbol.toPrimitive ? () => 1 : k === Symbol.iterator ? function* () {} : any), apply: () => any, construct: () => any, set: () => true });
 for (const mode of [null, 'flight', 'parked']) {
-  let shown = null, flown = 0; const own = { paused: true, upgrade: null, crashTimer: 0, online: mode ? { fly() { flown++; }, show: (...a) => { shown = a; } } : undefined };
+  let shown = null, flown = 0; const own = { paused: true, upgrade: null, crashTimer: 0, online: mode ? { down: () => false, fly() { flown++; }, show: (...a) => { shown = a; } } : undefined };
   const names = { state: new Proxy(own, { get: (o, k) => (k in o ? o[k] : any), set: () => true }), pacer: { stats: { mode } } };
   const scope = new Proxy(names, { has: (_, k) => typeof k === 'string' && (k in names || top.has(k)), get: (o, k) => (k === Symbol.unscopables ? undefined : k in o ? o[k] : any), set: () => true });
   new Function('scope', `with (scope) { return (${text}); }`)(scope)(0.016, 1);

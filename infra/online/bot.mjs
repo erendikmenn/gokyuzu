@@ -210,14 +210,39 @@ export function botRecords(s, slot, t, most, sky) {
   if (s.past && sky.ground[0] && flat(s.past, sky.ground[0]) < s.past.half) sky = { ...sky, ground: [] };      // (that ground is somewhere else: the one where this bot is has not come yet)
   s.slot = slot; if (!(t - s.due < 200)) { if (s.count) s.epoch = (s.epoch + 1) & 255; s.due = t; }      // (the first one, or nobody was there to see it)
   for (; s.due <= t && out.length < most; s.due += every) {
+    if (s.roll) climb(s);
+    else {
     follow(s, sky);
     s.free ||= sky.ground.length > 0 && s.y >= floorAt(sky.ground, s.x, s.z); if (s.free && s.secs >= s.look) { s.look = s.secs + r(s, 0.25, 0.45); think(s, sky, me); }
     aim(s, sky, me); fly(s, sky);
+    }
     Object.assign(me, { x: s.x, y: s.y, z: s.z, vx: s.dx * s.v, vy: s.dy * s.v, vz: s.dz * s.v, on: s.on });
     const rec = new Uint8Array(RECORD);
-    writeState(new DataView(rec.buffer), 0, { slot, epoch: s.epoch, count: s.count++ & 255, flags: FLAG.nav | FLAG.strobe, t: (s.due / 1000) % 400000, pos: s, vel: { x: me.vx, y: me.vy, z: me.vz }, quat: attitude(s),
-      gear: 0, burner: !s.kind.calm && s.push > 4 ? 1 : 0, throttle: clamp(0.5 + s.push / 12 + 0.3 * (s.v / s.kind.fast - 0.5), 0.1, 1), rotor: 1 });
+    writeState(new DataView(rec.buffer), 0, { slot, epoch: s.epoch, count: s.count++ & 255, flags: FLAG.nav | FLAG.strobe | (s.roll?.ground ? FLAG.ground : 0), t: (s.due / 1000) % 400000, pos: s, vel: { x: me.vx, y: me.vy, z: me.vz }, quat: attitude(s),
+      gear: s.roll ? clamp((115 - s.v) / 25, 0, 1) : 0, burner: !s.kind.calm && s.push > 4 ? 1 : 0, throttle: clamp(0.5 + s.push / 12 + 0.3 * (s.v / s.kind.fast - 0.5), 0.1, 1), rotor: 1 });
     out.push(rec);
   }
   return out;
+}
+
+// Ground roll, rotation and initial climb use the actual strip, not the
+// coarse avoidance grid (which includes a 450 m margin above the terrain).
+export function takeoff(s, strip, t) {
+  Object.assign(s, { x: strip.x, z: strip.z, y: strip.y + 1.8, dx: Math.sin(strip.heading),
+    dz: -Math.cos(strip.heading), dy: 0, bank: 0, rolling: 0, lift: 0, v: 0, push: 10,
+    show: 0, on: null, goal: null, does: null, free: true, due: t, look: 0,
+    epoch: (s.epoch + 1) & 255, roll: { heading: strip.heading, height: strip.y, ground: true } });
+}
+
+function climb(s) {
+  const r = s.roll;
+  s.v = Math.min(210, s.v + 10 * DT);
+  r.ground = s.v < 78;
+  const angle = clamp((s.v - 78) * .009, 0, .4);
+  s.dy = Math.sin(angle);
+  s.dx = Math.sin(r.heading) * Math.cos(angle);
+  s.dz = -Math.cos(r.heading) * Math.cos(angle);
+  s.x += s.dx * s.v * DT; s.z += s.dz * s.v * DT; s.y += s.dy * s.v * DT;
+  s.lift = r.ground ? 0 : G; s.secs += DT;
+  if (s.y - r.height > 700) { s.roll = null; s.free = false; s.to = null; }
 }

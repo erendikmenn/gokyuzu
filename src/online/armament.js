@@ -7,3 +7,5 @@ const jets = new Set(['f16', 'f4', 'f22', 'f35', 'kaan']);
 export const fighter = (p) => !!p && jets.has(p.aircraft);
 export const armed = (p) => fighter(p) && !!(p.bot || (p.combat && p.mode === 'armed'));
 export const opponent = (p, o) => p !== o && armed(p) && armed(o) && (!p.team || p.team !== o.team);
+export const TRACK_COS = Math.cos(Math.PI / 4) - 1e-10;  // include the 45° boundary after projection
+export const PROTECTION_MS = 10000;
