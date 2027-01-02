@@ -9,7 +9,7 @@
 //   members.now                                   { name } or null
 //   await members.session(anew)                   what the room server is shown, fresh; null: has to sign in again. anew: whatever its age
 //   await members.rename(name)  members.signOut()  await members.remove()      remove: rejects when it was not deleted, also when the session has ended (now: null)
-// why: 'taken' (the address has an account) | 'code' | 'old-code' | 'slow' (too many tries) | 'mail' | 'unknown' | 'name-bad' | 'line' | 'closed' (nobody can sign up or change their name for now)
+// why: 'taken' (the address has an account) | 'code' | 'old-code' | 'slow' (too many tries) | 'mail' | 'unknown' | 'name-bad' | 'line' | 'closed' (nobody can sign up or change their name for now) | 'unfinished' (the same, for somebody who never typed the first code)
 const KEY = 'gokyuzu.online.member', STEP = 'gokyuzu.online.code', FRESH_MS = 300000, WAIT_MS = 5000,      // (shorter than the room's line waits, client.js: a session that is still good goes out when its renewal is not answered)
   STEP_MS = 15 * 60e3;      // (a code's time: members.tf)
 const WHY = {
@@ -76,7 +76,7 @@ export function createMembers({ url, client, waitMs = WAIT_MS, fetch: get = (...
       } catch (e) {
         if (e.why !== 'taken') throw e;
         // (somebody who never typed the first code: another one. A real member is told to sign in)
-        try { await ask('ResendConfirmationCode', { ClientId: client, Username: to }); } catch (x) { throw x.type === 'CodeDeliveryFailureException' || ['slow', 'line'].includes(x.why) ? x : e; }
+        try { await ask('ResendConfirmationCode', { ClientId: client, Username: to }); } catch (x) { throw x.type === 'CodeDeliveryFailureException' || ['slow', 'line', 'closed'].includes(x.why) ? x : e; }
         go({ email: to, name, kind: 'new', session: null });
       }
     },
@@ -84,7 +84,7 @@ export function createMembers({ url, client, waitMs = WAIT_MS, fetch: get = (...
       const to = clean(email);
       try { const a = await begin(to); go({ email: to, kind: 'in', session: a.Session }); } catch (e) {
         if (e.why !== 'unconfirmed') throw e;
-        await ask('ResendConfirmationCode', { ClientId: client, Username: to }); go({ email: to, kind: 'new', session: null });
+        await ask('ResendConfirmationCode', { ClientId: client, Username: to }).catch((x) => { throw x.why === 'closed' ? fail('unfinished') : x; }); go({ email: to, kind: 'new', session: null });
       }
     },
     /** → true: signed in; false: another code was sent (the first one had proved the address without signing in) */

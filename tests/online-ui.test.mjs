@@ -71,7 +71,7 @@ let [all, why, fields] = await shown(200, info); assert.match(why, /Oda dolu/); 
 }
 
 // ---- every reason has its own words
-for (const w of ['version', 'gone', 'full', 'busy', 'elsewhere', 'idle', 'lost', 'silent', 'outside', 'name-bad', 'pass', 'sent-away', 'not-deleted', 'slow', 'closed']) assert.notEqual(whyText(w), whyText('?'), w);
+for (const w of ['version', 'gone', 'full', 'busy', 'elsewhere', 'idle', 'lost', 'silent', 'outside', 'name-bad', 'pass', 'sent-away', 'not-deleted', 'slow', 'closed', 'unfinished']) assert.notEqual(whyText(w), whyText('?'), w);
 
 // ---- in flight: the invitation, and that a ghost stays one
 players = [{ slot: 1, name: 'Ada', aircraft: 'f4', mode: 'unarmed', here: true }, { slot: 2, name: 'Can', aircraft: 'f22', mode: 'ghost', here: true }];

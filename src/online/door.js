@@ -50,7 +50,7 @@ function ask(m, trouble, why) {
   function draw(note = '', good = false) {
     const wait = step === 'code';
     title.textContent = wait ? $t('Kodu yaz') : step === 'new' ? $t('Üye ol') : $t('Giriş yap');
-    intro.textContent = wait ? $t`${mail.i.value.trim()} adresine bir kod gönderdik. Adres doğru mu? Kodu 15 dakika içinde yaz. Gelmediyse spam klasörüne bak, orada da yoksa biraz sonra yeni kod iste.` : $t('Online uçmak için üye olman gerekir. Şifre yok: e-postana gelen kodla girersin. Tek başına uçmak için üyelik gerekmez.');
+    intro.textContent = wait ? $t`${mail.i.value.trim()} adresine kod gönderdik, 15 dakika içinde yaz. Gelmediyse: Adres doğru mu? Spam klasöründe mi? Yoksa biraz sonra yeni kod iste.` : $t('Online uçmak için üye olman gerekir. Şifre yok: e-postana gelen kodla girersin. Tek başına uçmak için üyelik gerekmez.');
     tabs.hidden = mail.f.hidden = wait || !!trouble; name.f.hidden = more.hidden = step !== 'new' || !!trouble; code.f.hidden = again.hidden = !wait;
     for (const [b, s] of [[tabNew, 'new'], [tabIn, 'in']]) b.setAttribute('aria-pressed', String(s === step));
     bad.textContent = trouble || note; bad.classList.toggle('gkol-good', good); go.textContent = label(); go.disabled = busy = false;
