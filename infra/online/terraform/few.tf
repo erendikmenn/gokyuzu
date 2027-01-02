@@ -103,6 +103,7 @@ resource "aws_cloudwatch_metric_alarm" "few_day" {
 
 # Every one of an hour's sign-ins fails: the function is broken and nobody gets in, or nobody but one who asks too often has tried. Not by
 # how often it ran: it runs for a sign-up's mails too, and those go well.
+# (`counted` has no point at all then. In a comparison a missing number is 0; FILL leaves the newest hour out when a metric is wholly empty.)
 resource "aws_cloudwatch_metric_alarm" "few_all" {
   alarm_name          = "${var.name}-few-all"
   alarm_description   = "Every sign-in of the last hour was turned away before its code was sent: the function that counts them may be broken, then nobody can sign in. Its log says so (/aws/lambda/${var.name}-few). See docs/arch/online-server.md, Who may sign up."
@@ -114,7 +115,7 @@ resource "aws_cloudwatch_metric_alarm" "few_all" {
   metric_query {
     id          = "all"
     label       = "Errors, when nothing else came of it"
-    expression  = "IF(FILL(counted, 0) == 0, FILL(errors, 0), 0)"
+    expression  = "IF(errors > 1000 * counted, errors, 0)"
     return_data = true
   }
   dynamic "metric_query" {
