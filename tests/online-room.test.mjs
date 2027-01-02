@@ -306,4 +306,29 @@ rooms = createRooms({ now: () => t });      // (the one above is full)
   p.say({ type: 'mode', mode: 'ghost' }); p.say({ type: 'mode', mode: 'armed' }); assert.equal(p.last('no').why, 'wait'); player('10.3.4.2').enter({ room: 'z'.repeat(22) }); assert.deepEqual(logged.filter(([what]) => what === 'refused'), [['refused', { why: 'gone' }]], 'who only has to wait is not written down'); logged.length = 0; t += 60000;
   p.say({ type: 'report', fps: 60, mail: 'a@b.example', behind: 1e12, offAvg: -3 }); const told = logged.find(([what]) => what === 'report')[1]; assert.equal(told.fps, 60); assert.ok(!('mail' in told) && !('type' in told)); for (const v of Object.values(told)) assert.ok(Number.isFinite(v) && v >= 0 && v < 1e9, JSON.stringify(told));
 }
+
+// World anchors survive invitations and restarts. A long leg carries the
+// terrain, bots and human flight records beyond the regional map limits.
+{
+  rooms = createRooms({ now: () => t });
+  const route = { from: 'LTFM', to: 'KJFK' };
+  const start = { map: 'world', spawn: 'WORLD-LTFM-17L', route };
+  for (const bad of [null, { from: 'LTFM', to: 'LTFM' }, { from: 'bad/' }, { from: 'LTFM', to: [] }])
+    assert.equal(player().enter({ create: { ...start, route: bad } }).last('no').why, 'bad');
+  const host = player().enter({ create: start }), { room, reopen } = host.me;
+  assert.deepEqual(rooms.info(room).route, route);
+  const guest = player().enter({ room, name: 'Can' });
+  assert.deepEqual(guest.me.route, route);
+  const x = -6245028, z = -5042110;
+  host.fly(x, { pos: { x, y: 1500, z } });
+  host.say({ type: 'ground', x, z, cell: 1000, h: Buffer.alloc(900).toString('base64') });
+  host.say({ type: 'bot', aircraft: 'f16', x, z, y: 1500, radius: 2500 });
+  for (let i = 0; i < 15; i++) { t += 16; rooms.tick(); }
+  assert.equal(guest.states.find(s => s.slot === 0).pos.x, x);
+  const bot = guest.states.find(s => s.slot === 2);
+  assert.ok(Math.hypot(bot.pos.x-x,bot.pos.z-z) < 3000);
+  rooms.forget(room);
+  assert.equal(player().enter({ room, reopen: { ...reopen, route: { ...route, to: 'KLAX' } } }).last('no').why, 'gone');
+  assert.deepEqual(player().enter({ room, reopen }).me.route, route);
+}
 console.log('online-room ok');

@@ -50,6 +50,12 @@ if (stageGame) MAPS.world = {
     [$t('Yükseklik', 'elevation'), $t('Mapzen Terrain Tiles (27.12.2026) ve veri kaynakları'), 'https://github.com/tilezen/joerd/blob/master/docs/attribution.md'],
   ],
 };
+// The regional mission catalogue remains available under Istanbul.
+export function mapTabs(list) {
+  if (!list.some(m => m.id === 'world')) return list;
+  return ['world', 'sf', 'ist'].map(id => list.find(m => m.id === id)).filter(Boolean);
+}
+
 let active = MAPS.sf;
 /** A map id of MAPS (own keys only: "constructor", "__proto__" … from a link or storage are not maps). */
 export const isMapId = (id) => typeof id === 'string' && Object.prototype.hasOwnProperty.call(MAPS, id);

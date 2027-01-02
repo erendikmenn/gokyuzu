@@ -17,7 +17,7 @@ import { touchMode } from './touch-env.js';             // touch hook: phones / 
 import { MENU_TOUCH_CSS } from './touch-menu.js';
 import { showInAppHint } from './touch-gate.js';
 import { enterFullscreen } from './touch.js';
-import { rememberMap } from '../maps/index.js';
+import { mapTabs, rememberMap } from '../maps/index.js';
 import { mountStreakStrip } from '../retention/menu-strip.js';   // retention hook: daily streak + badges, next daily countdown
 import '../retention/install.js';   // retention hook: keeps Chrome's install prompt (beforeinstallprompt) from page load for a good moment
 import { $t, LANG, LOCALE, tr } from '../i18n/index.js';
@@ -358,6 +358,8 @@ const CSS = `
 .gkm .gkm-map-ready:not([hidden]) { display:grid; place-items:center; width:100%; aspect-ratio:1.06;
   border-radius:14px; background:#102137 center/cover; font-weight:600; color:#eff6ff; text-shadow:0 1px 4px #000; }
 .gkm .gkm-fly:disabled { opacity:.55; cursor:wait; }
+.gkm .gkm-plan{background:#13313c;color:#98edda;border:1px solid #3b716f;border-radius:8px;padding:8px 10px;font:700 13px var(--gk-sans);cursor:pointer;margin-bottom:6px}
+.gkm .gkm-plan:hover{background:#204650}.gkm .gkm-plan:focus-visible{outline:2px solid white}
 .gkm-world-input, .gkm-world-dest { position: relative; margin: 2px 0 8px; }
 .gkm-world-input input, .gkm-world-dest input { width: 100%; min-width: 0; border: 1px solid rgba(255,255,255,.22); border-radius: 8px; font: 600 max(12px,calc(13 * var(--u1))) var(--gk-sans); color: #fff; background: #141b29; padding: 8px; }
 .gkm-world-input input:focus, .gkm-world-dest input:focus { outline: 1px solid #ff8754; }
@@ -686,7 +688,19 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
         const now = () => { const a = currentAircraft(), s = currentSpawn(); return { map: mapId, spawnId: s?.id, spawnName: s?.name, aircraftId: a?.id, aircraftName: a?.name, night }; };
         try {
           const { openRoom } = await loadCode(() => import('../online/lobby.js'));
-          client = await openRoom(now, '', shown);
+          client = await openRoom(now, '', shown, maps && (() => ({
+            tabs: tabs.includes(mapInfo) ? tabs : [...tabs, mapInfo],
+            current: { map: mapInfo, spawns }, load: maps.load, aircraft: currentAircraft(),
+            plan: async (world, active) => {
+              const { planWorld } = await loadCode(() => import('./world-planner.js'));
+              if (!active()) return;
+              const pair = await planWorld(world.field, world.arrival);
+              if (!pair || !active()) return;
+              const to = pair[1]?.id || null;
+              if (mapId !== 'world') return world.selectAirport(pair[0].id, to);
+              return chooseField(pair[0].id, false, to);
+            },
+          })));
         } catch (e) { console.warn('[online] menu', e); failed = true; } finally { clearTimeout(wait); coming = false; b.textContent = failed ? $t('Tekrar dene') : 'Online'; if (opened) shared.modalOpen = false; }
         const before = closed; if (client && !before) fly(client);
         if (client && (before || !closed)) client.leave();      // (nobody flies in it)
@@ -791,18 +805,20 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     const side = el('aside', 'gkm-side', ui);
     const top = el('div', 'gkm-side-top', side);
     const seg = maps && el('div', 'gkm-maps', top);
+    const tabs = maps && mapTabs(maps.list);
+    const selectedTab = () => tabs.some(m => m.id === (wanted || mapId)) ? (wanted || mapId) : 'ist';
     if (seg) {
       seg.setAttribute('role', 'radiogroup');
       seg.setAttribute('aria-label', $t('Harita'));
-      for (const m of maps.list) { const b = el('button', null, seg, m.name); b.type = 'button'; b.setAttribute('role', 'radio'); b.onclick = () => switchMap(m.id); }
+      for (const m of tabs) { const b = el('button', null, seg, m.name); b.type = 'button'; b.setAttribute('role', 'radio'); b.onclick = () => switchMap(m.id); }
       seg.addEventListener('keydown', (e) => {   // radio-group arrows (the menu's own arrow keys stay outside the group)
         if (!/^Arrow(Left|Right|Up|Down)$/.test(e.key)) return;
         e.preventDefault(); e.stopPropagation();
-        const i = maps.list.findIndex((m) => m.id === (wanted || mapId));
-        const j = (i + (/Right|Down/.test(e.key) ? 1 : -1) + maps.list.length) % maps.list.length;
+        const i = tabs.findIndex(m => m.id === selectedTab());
+        const j = (i + (/Right|Down/.test(e.key) ? 1 : -1) + tabs.length) % tabs.length;
         seg.children[j].tabIndex = 0;
         seg.children[j].focus();
-        switchMap(maps.list[j].id);
+        switchMap(tabs[j].id);
       });
     }
     function selectCity(id) {
@@ -981,7 +997,20 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       paintStores();
     });
     const listBox = el('div', 'gkm-list', sideBody);
-    el('div', 'gkm-h', listBox, $t('Başlangıç listesi'));
+    const heading = el('div', 'gkm-h', listBox, $t('Başlangıç listesi'));
+    const planner = el('button', 'gkm-plan', listBox);
+    planner.type = 'button';
+    planner.onclick = async () => {
+      if (closed || wanted || shared.modalOpen) return;
+      if (mapId !== 'world') { switchMap(mapId === 'tr' ? 'ist' : 'tr'); return; }
+      shared.modalOpen = (shared.modalOpen || 0) + 1;
+      try {
+        const { planWorld } = await loadCode(() => import('./world-planner.js'));
+        const pair = await planWorld(mapInfo.field, mapInfo.arrival);
+        if (pair) await chooseField(pair[0].id, false, pair[1]?.id || null);
+      } catch { sub.textContent = $t('Arama yapılamadı. Tekrar dene.'); }
+      finally { shared.modalOpen--; planner.focus(); }
+    };
     function fieldPicker(arrival) {
       const fieldBox = el('div', arrival ? 'gkm-world-dest' : 'gkm-world-input', listBox);
       const caption = el('div', 'gkm-h', fieldBox, arrival ? $t('Varış') : $t('Kalkış', 'departure'));
@@ -1052,9 +1081,13 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     }
     const departurePicker=fieldPicker(false), arrivalPicker=fieldPicker(true);
     function setAirportLabel() {
+      const regional = maps && tabs.length < maps.list.length && (mapId === 'tr' || mapId === 'ist') && maps.list.some(m => m.id === 'tr');
+      planner.hidden = mapId !== 'world' && !regional;
+      heading.hidden = !planner.hidden;
+      planner.textContent = mapId === 'world' ? $t('Haritadan rota seç') : mapId === 'tr' ? $t('İstanbul’a dön') : $t('Türkiye görevleri');
       departurePicker.setAirportLabel(); arrivalPicker.setAirportLabel();
     }
-    async function chooseField(id,arrival) {
+    async function chooseField(id,arrival,plannedTo) {
       const {search,results,clearFields}=arrival ? arrivalPicker : departurePicker;
       if (mapId !== 'world' || wanted || closed) return;
       const n = ++switching;
@@ -1062,7 +1095,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       clearFields();
       try {
         const from=arrival ? mapInfo.field.id : id;
-        const to=arrival ? id : (mapInfo.arrival?.id===from ? null : mapInfo.arrival?.id);
+        const to=plannedTo !== undefined ? plannedTo : arrival ? id : (mapInfo.arrival?.id===from ? null : mapInfo.arrival?.id);
         const data = await mapInfo.selectAirport(from,to);
         if (closed || n !== switching) return;
         wanted = ''; spawns = data.spawns;
@@ -1075,6 +1108,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
         buildSpawnList(); refresh(); persist();
         requestAnimationFrame(() => showSpawn(false));
         if (flyThen) fly();
+        return data;
       } catch {
         if (closed || n !== switching) return;
         wanted = ''; flyThen = false; flyText.textContent = $t('Uç');
@@ -1397,7 +1431,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
           if(!preview.hidden && card?.img?.src)preview.style.backgroundImage = 'url("'+card.img.src+'")';
         });
       }
-      if (seg) maps.list.forEach((m, i) => { const b = seg.children[i]; b.setAttribute('aria-checked', String(m.id === (wanted || mapId))); b.tabIndex = m.id === (wanted || mapId) ? 0 : -1; });
+      if (seg) tabs.forEach((m, i) => { const b = seg.children[i]; b.setAttribute('aria-checked', String(m.id === selectedTab())); b.tabIndex = m.id === selectedTab() ? 0 : -1; });
     }
     let switching = 0;
     function switchMap(id) {
@@ -1439,14 +1473,21 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       if (touch) enterFullscreen();   // touch hook: Android Chrome goes fullscreen + landscape inside this tap
       const s = currentSpawn();
       const result = { aircraftId: a.id, spawnId: spawnId || defSpawn(a), map: mapId, livery: liveryFor(a), night, fuel: settingOf('fuel'), flares: settingOf('flares'), stores: storesFor(a) };
-      if (online && online.room) result.online = online;   // (a room just opened; a button hands in its event)
+      if (online && online.room) {
+        result.online = online;
+        if (online.start) {
+          result.map = online.start.map; result.spawnId = online.start.spawn;
+          if (result.map === 'world') destination = online.start.route?.to || '';
+          else if (result.map !== mapId || result.spawnId !== spawnId) destination = '';
+        }
+      }   // (a room just opened; a button hands in its event)
       else if (result.stores && result.stores !== 'sade' && ammoFor(a.id) === 'unlimited') {
         // Enter can beat the lazy import that paints the load row.
         if (!loadMod) await openStores();
         if (unlimitedFor(a.id, result.stores)) result.ammo = 'unlimited';
       }
       if (destination) result.destination = destination;
-      shared.choice = { ...result, aircraftName: a.name, spawnName: s ? s.name : '', category: a.category };
+      shared.choice = { ...result, aircraftName: a.name, spawnName: result.online?.start?.name || s?.name || '', category: a.category };
       cleanup();
       if (hintBox && hintBox.el.isConnected) hintBox.el.remove();
       root.classList.add('gkm-out');

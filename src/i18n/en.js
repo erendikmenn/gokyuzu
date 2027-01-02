@@ -6,6 +6,25 @@
 export { names, patterns } from './en-names.js';
 
 export const texts = {
+  'Harita yüklenemedi. Başka bir harita seç.': 'Map unavailable. Choose another map.',
+  'HARİTA VE BAŞLANGIÇ': 'MAP AND START',
+  'Başlangıç noktası seç.': 'Choose a starting point.',
+  '$0 · Oda açılınca davet linkini arkadaşlarına gönderirsin.': '$0 · Send your friends the invitation link once the room opens.',
+  'Harita yüklenemedi. Tekrar dene.': 'Could not load the map. Try again.',
+  'Haritadan rota seç': 'Plan on map',
+  'İstanbul’a dön': 'Back to Istanbul',
+  'Türkiye görevleri': 'Türkiye missions',
+  'Dünya · Uçuş planı': 'World · Flight plan',
+  'Dünya haritası': 'World map',
+  'Şehir veya meydan ara': 'Search cities or airports',
+  'Varışı sil': 'Clear arrival',
+  'Rotayı kullan': 'Use route',
+  'Haritadan seç': 'Choose on map',
+  'Varış için haritaya dokun veya meydan ara.': 'Tap the map or search for an arrival airport.',
+  'Kalkış için haritaya dokun veya meydan ara.': 'Tap the map or search for a departure airport.',
+  'Kalkış ve varış farklı olmalı.': 'Choose two different airports.',
+  'Meydanlar aranıyor…': 'Finding airports…',
+  'Bir meydan seç.': 'Choose an airport.',
   // ---- src/aircraft/registry.js ----
   'Hava üstünlük uçağı': 'Air superiority fighter',
   'Akrobasi uçağı (Türk Yıldızları)': 'Aerobatic aircraft (Turkish Stars)',

@@ -504,12 +504,13 @@ async function start() {
   }
   const back = room && resumed && !savedCruise && !choice.online ? await loadCode(() => import('../online/lobby.js')).then((m) => m.rejoin(room)) : null;
   const entered = choice.online, roomClient = entered || back?.client;
+  if (roomClient && mapId === 'world') map.utm.fixOrigin?.();
   delete choice.online;   // (state.choice is saved as text)
   audio.start();
   // night (environment.js): a night mission, the menu's "Gece" (free flight), a resumed night flight; ?night=1 links too.
   // Every map has a ground light map (assets/<map>/terrain/night_lights.png).
   state.night = resumed ? !!resumed.night : plan ? !!plan.mission.night : typeof choice.night === 'boolean' ? choice.night : params.get('night') === '1';
-  if (entered) history.replaceState(history.state, '', inviteUrl({ room: roomClient.room, map: mapId, night: state.night }));   // (a page loaded again, also from a loading error, finds its room; a resumed one has it there, and its place with it)
+  if (entered) history.replaceState(history.state, '', inviteUrl({ room: roomClient.room, map: mapId, route: roomClient.start?.route, night: state.night }));   // (a page loaded again, also from a loading error, finds its room; a resumed one has it there, and its place with it)
   // fuel (the menu's "Yakıt"): "Sınırsız" holds the fuel (and mass) where the flight starts; free flight only (a mission
   // flies with real fuel), a resumed flight keeps it, ?fuel=unlimited links too (src/sim/view.js setUnlimitedFuel)
   state.fuelUnlimited = resumed ? !!resumed.fuelUnlimited : plan ? false : (choice.fuel ? choice.fuel === 'unlimited' : params.get('fuel') === 'unlimited');
@@ -564,7 +565,7 @@ async function start() {
   }
   let warnRoute = () => {}, routeWarned = '';
   if (map.module?.startRoute && !resumed && !plan && !choice.duel) {
-    const destination = choice.destination || (direct && params.get('to'));
+    const destination = roomClient?.start?.route?.to || choice.destination || (direct && params.get('to'));
     const planRoute = () => map.module.startRoute(navRoute, runways, spawn, destination, state.def.spec.category, state.world, state.def.id);
     const atGate = destination && spawn.gate && map.module.plannedDeparture;
     const assigned = atGate && map.module.plannedDeparture(runways.airports[0], state.def.id);

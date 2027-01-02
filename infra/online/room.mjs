@@ -43,6 +43,7 @@ export const LIMITS = {
   speed: 1200, slack: 400, reach: 2e6, floor: -500, roof: 40000,   // m/s, m: further than this is not flying
 };
 const FLAGS = Object.values(FLAG).reduce((a, b) => a | b, 0);
+const airportId = (id) => typeof id === 'string' && id.length <= 16 && /^[A-Z0-9]+(?:-[A-Z0-9]+)*$/.test(id);
 const SPAWN = /^[A-Za-z0-9_-]{1,48}$/;
 const newId = () => randomBytes(16).toString('base64url');
 const AWAY_RE = /^[\w-]{16}$/, AWAY_TOLD = 10;      // those sent away, as the insiders keep them for a room brought back
@@ -67,6 +68,8 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
   const someone = (room) => room.places.some((p) => p && !p.bot);
   /** Whoever opened the room, or the first one still there: may add bots and send somebody away. */
   const ownerOf = (room) => { const o = room.places[room.owner]; if (!o || o.bot) room.owner = room.unownedTill > now() ? -1 : room.places.findIndex((p) => p && !p.bot); return room.owner; };      // (a room brought back waits a while for whoever opened it)
+  const worldLimits = { ...L, reach: 21e6 };
+  const bounds = (room) => room.map === 'world' ? worldLimits : L;
   const markOf = (room, p) => { const o = p.mark === null ? null : room.places[p.mark]; if (!o || o === p || o.token !== p.marked || !isTarget(o) || (p.bot && room.teams && p.team === o.team)) p.mark = null; return p.mark; };
   const listOf = (room) => room.places.flatMap((p) => (p ? [{ slot: p.slot, name: p.name, aircraft: p.aircraft, mode: p.mode, stores: p.stores, here: !!p.conn || !!p.bot, ...(p.bot && { bot: true }), ...(p.combat && { combat: true }), ...((p.combat || p.bot) && { hp: p.life.hp, score: p.life.score }), ...(room.teams && { team: p.team }), mark: markOf(room, p) }] : []));
   /** Where one more goes: to the team with fewer people (a bot: with fewer of all). */
@@ -91,7 +94,7 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
   const digest = (pass, salt) => sha(salt, pass.normalize('NFKC'));
   // A room's id is made from what it is: a secret only those inside are told, the map, its password, its owner. So whoever brings
   // it back after a restart can bring back nothing but the same room, and nobody else's page has to be believed.
-  const idOf = ({ secret, map, night, spawn, owner }, pass) => sha(secret, map, night ? '1' : '0', spawn, owner, pass ? digest(pass, secret).toString('base64url') : '').toString('base64url').slice(0, 22);
+  const idOf = ({ secret, map, night, spawn, owner, route }, pass) => sha(secret, map, ...(route ? [route.from, route.to || ''] : []), night ? '1' : '0', spawn, owner, pass ? digest(pass, secret).toString('base64url') : '').toString('base64url').slice(0, 22);
   // Who was sent away stays away when the room is brought back: everybody inside is told a digest for each and brings them along. A
   // member's number is told to nobody, so nobody can make one up that fits somebody; those that fit nobody are kept apart (`brought`, ten
   // from each member, the first ones they brought), so that they push out none of the owner's (`away`, the oldest first). Whom somebody else
@@ -206,10 +209,16 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
       const c = m.create || (known && !target && m.reopen);
       if (c) {
         if (typeof c !== 'object' || !ROOM_MAPS.includes(c.map) || typeof c.spawn !== 'string' || !SPAWN.test(c.spawn)) return no('bad');
+        let route;
+        if (c.map === 'world') {
+          const { from, to } = c.route || {};
+          if (!airportId(from) || (to != null && (!airportId(to) || from === to))) return no('bad');
+          route = { from, to: to ?? null };
+        }
         if (m.pass !== undefined && !passOk(m.pass)) return no('pass');
         const text = (v) => typeof v === 'string' && v.length > 0 && v.length < 50, key = m.create && !conn.member ? newId() : null, secret = m.create ? newId() : c.secret;
         if (!m.create && !(text(c.secret) && text(c.owner))) return no('gone');
-        const back = { map: c.map, night: c.night === true, spawn: c.spawn, secret, owner: !m.create ? c.owner : key ? sha(key).toString('base64url') : ownerMark(secret, conn.member), ...(c.teams === true && { teams: true }) }, made = idOf(back, m.pass);
+        const back = { map: c.map, ...(route && { route }), night: c.night === true, spawn: c.spawn, secret, owner: !m.create ? c.owner : key ? sha(key).toString('base64url') : ownerMark(secret, conn.member), ...(c.teams === true && { teams: true }) }, made = idOf(back, m.pass);
         if (!m.create && made !== m.room) return no('gone');      // (another password, or none, or another room)
         if (!mayMake(conn)) return no('busy');
         target = { id: made, ip: conn.ip, map: back.map, night: back.night, spawn: back.spawn, back, places: Array(MAX_PLAYERS).fill(null), emptyAt: now(), owner: m.create ? 0 : -1, unownedTill: m.create ? 0 : now() + HOLD_MS, lock: m.pass ? digest(m.pass, back.secret) : null, wrong: [], tries: new Map(), away: new Set(), brought: new Map(), lent: new Set(), broughtLent: new Map(), ownerCame: false, teams: c.teams === true, ground: [] };
@@ -242,7 +251,7 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
         if (target.lent.size || target.broughtLent.size) { target.lent.clear(); target.broughtLent.clear(); tellAway(target); }      // (whom somebody else sent away while the owner was gone may come again)
       }      // (whoever opened it has it again, also after a restart)
       room = target; me = place; log('enter', conn, { room: room.id, member: conn.member?.id ?? null, player: me.token, slot: me.slot, name: me.name, aircraft: me.aircraft, mode: me.mode, map: room.map, players: listOf(room).length });
-      conn.send(JSON.stringify({ type: 'welcome', combat: true, room: room.id, token: me.token, slot: me.slot, map: room.map, night: room.night, spawn: room.spawn, players: listOf(room), owner: ownerOf(room), teams: room.teams, locked: !!room.lock, reopen: room.back, ...(!conn.member && owns && { key: m.key }) }));
+      conn.send(JSON.stringify({ type: 'welcome', combat: true, room: room.id, token: me.token, slot: me.slot, map: room.map, night: room.night, spawn: room.spawn, ...(room.back.route && { route: room.back.route }), players: listOf(room), owner: ownerOf(room), teams: room.teams, locked: !!room.lock, reopen: room.back, ...(!conn.member && owns && { key: m.key }) }));
       const seen = room.places.filter((p) => p && p !== me && p.last && (isTarget(p) || nearGhost(me, p.last))).map((p) => p.last);
       if (seen.length) conn.send(packet(seen));
       everyone(room);
@@ -254,7 +263,9 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
       const r = Uint8Array.from(data.subarray(1)), v = new DataView(r.buffer), t = now();
       r[0] = me.slot; r[2] &= FLAGS;
       const x = v.getInt32(8, true) / 100, y = v.getInt32(12, true) / 100, z = v.getInt32(16, true) / 100;
-      if (Math.abs(x) > L.reach || Math.abs(z) > L.reach || y < L.floor || y > L.roof) return strike();
+      // A great-circle route can span half the Earth. Coordinates are signed centimetres.
+      const { reach } = bounds(room);
+      if (Math.abs(x) > reach || Math.abs(z) > reach || y < L.floor || y > L.roof) return strike();
       if (!me.last) { me.movedAt = t; me.stood = [x, y, z]; }
       else {
         const o = new DataView(me.last.buffer), d = Math.hypot(x - o.getInt32(8, true) / 100, y - o.getInt32(12, true) / 100, z - o.getInt32(16, true) / 100);
@@ -302,7 +313,7 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
           me.markAt = now(); me.mark = o ? o.slot : null; me.marked = o ? o.token : null; everyone(room); log('mark', conn, { on: o ? (o.bot ? 'bot' : 'player') : null });
         } else if (m.type === 'bot') {
           if (ownerOf(room) !== me.slot) return no('wait');
-          const slot = room.places.indexOf(null), home = AIRCRAFT.includes(m.aircraft) && botHome(m, L);
+          const slot = room.places.indexOf(null), home = AIRCRAFT.includes(m.aircraft) && botHome(m, bounds(room));
           if (slot < 0) return no('full');
           if (!home) return strike();
           const taken = new Set(room.places.map((p) => p?.name)); let n = 1; while (taken.has(`Bot ${n}`)) n++;
@@ -312,7 +323,7 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
           everyone(room); log('bot', conn, { aircraft: m.aircraft, players: listOf(room).length });
         } else if (m.type === 'ground') {      // (from the owner's page, for the bots)
           if (ownerOf(room) !== me.slot) return;
-          const ground = groundOf(m, L); if (!ground) return strike();
+          const ground = groundOf(m, bounds(room)); if (!ground) return strike();
           room.ground = [ground, ...room.ground.filter((g) => g.x !== ground.x || g.z !== ground.z)].slice(0, 3);
         } else if (m.type === 'teams') {
           if (ownerOf(room) !== me.slot) return no('wait');
@@ -377,7 +388,7 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
 
   function info(id) {
     const room = ROOM_RE.test(id) && rooms.get(id);
-    return !room ? null : { map: room.map, night: room.night, spawn: room.spawn, free: room.places.filter((p) => !p || p.bot).length, locked: !!room.lock, inside: listOf(room).filter((p) => !p.bot).length, players: room.lock ? [] : listOf(room).map(({ name, aircraft, mode }) => ({ name, aircraft, mode })) };      // (a locked room does not say who is in it)
+    return !room ? null : { map: room.map, night: room.night, spawn: room.spawn, ...(room.back.route && { route: room.back.route }), free: room.places.filter((p) => !p || p.bot).length, locked: !!room.lock, inside: listOf(room).filter((p) => !p.bot).length, players: room.lock ? [] : listOf(room).map(({ name, aircraft, mode }) => ({ name, aircraft, mode })) };      // (a locked room does not say who is in it)
   }
   return { open, tick, info, forget: (id) => rooms.delete(id), get size() { return rooms.size; } };
 }
