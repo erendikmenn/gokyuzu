@@ -5,7 +5,7 @@
 // codes of the day without a single mail (tried), and WAF is not shown which of the two it is. Kept is a digest of the address with a count,
 // for two days or a few more. When the count is not to be had the code goes out all the same, and it is told.
 import { createHash } from 'node:crypto';
-import { DynamoDBClient, UpdateItemCommand } from '@aws-sdk/client-dynamodb';
+import { DynamoDBClient, GetItemCommand, UpdateItemCommand } from '@aws-sdk/client-dynamodb';
 
 const table = new DynamoDBClient({ maxAttempts: 2, requestHandler: { connectionTimeout: 700, requestTimeout: 1000, throwOnRequestTimeout: true } }), WAIT_MS = 1700;      // (for each of two: the pool waits five seconds. An answer that is lost may count one code twice)
 
@@ -19,14 +19,22 @@ async function another(key, hours, more = 1) {
   return Number(r.Attributes.n.N);
 }
 
+/** How many a day an address may have that somebody keeps out on purpose (tools/online/free.mjs), or 0: it has no more than the others. */
+async function freed(who) {
+  const r = await table.send(new GetItemCommand({ TableName: process.env.TABLE, Key: { id: { S: who.replace('code', 'free') } } }), { abortSignal: AbortSignal.timeout(WAIT_MS) });
+  return Number(r.Item?.gone?.N) > Date.now() / 1000 ? Number(r.Item.n.N) : 0;      // (what is over may still be in the table)
+}
+
 export async function handler(event) {
   if (event.triggerSource !== 'CustomMessage_Authentication') return event;      // (sign-ups have limits of their own: signup.tf. What is returned as it came keeps the pool's own text)
   const at = new Date().toISOString(), day = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10), email = event.request?.userAttributes?.email, address = String(email || event.userName).trim().toLowerCase(), who = `code ${createHash('sha256').update(address).digest('base64url')}`;
-  let over = null;      // (the day is Türkiye's: whoever is told "tomorrow" there reads it on their own clock)
+  let over = null, hourly = false;      // (the day is Türkiye's: whoever is told "tomorrow" there reads it on their own clock)
   if (!email) tell('Trouble', { uncounted: 'no address' });      // (by the member's number then)
   try {
-    if (await another(`${who} ${at.slice(0, 13)}`, 2) > Number(process.env.HOUR)) { over = 'hour'; if (await another(`${who} ${day}`, 48, 0) >= Number(process.env.DAY)) over = 'day'; }      // (what was turned away in the hour uses up nothing of the day, but when that is used up too the next hour helps nobody)
+    if (await another(`${who} ${at.slice(0, 13)}`, 2) > Number(process.env.HOUR)) { over = 'hour'; hourly = true; if (await another(`${who} ${day}`, 48, 0) >= Number(process.env.DAY)) over = 'day'; }      // (what was turned away in the hour uses up nothing of the day, but when that is used up too the next hour helps nobody)
     else if (await another(`${who} ${day}`, 48) > Number(process.env.DAY)) over = 'day';
+    const most = over && await freed(who);
+    if (most) over = await another(`${who} ${day}`, 48, hourly ? 1 : 0) > most ? 'day' : null;      // (no limit by the hour; each that goes out counts once in the day)
   } catch (e) {
     tell('Trouble', { uncounted: e.name });
   }

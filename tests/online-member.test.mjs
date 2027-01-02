@@ -48,6 +48,10 @@ assert.equal(await back.code(last().code), false, 'the address is proved, a seco
   const half = make({ store: shelf(), fetch: async (u, o) => { closed = /Resend/.test(o.headers['X-Amz-Target']); try { return await poolFetch(u, o); } finally { closed = false; } } }); assert.equal(await why(half.join('yarim@mail.example', 'Yarim')), 'closed', 'between the two calls');
   const busy = make({ store: shelf(), fetch: async (u, o) => { slow = /Resend/.test(o.headers['X-Amz-Target']); try { return await poolFetch(u, o); } finally { slow = false; } } }); assert.equal(await why(busy.signIn('yarim@mail.example')), 'slow');
 }
+{      // five wrong codes, perhaps somebody else's: the right one is refused for a while, and is good after that
+  let locked = false; const s = make({ store: shelf(), fetch: async (u, o) => (locked && /Respond/.test(o.headers['X-Amz-Target']) ? { ok: false, status: 400, text: async () => '{"__type":"NotAuthorizedException","message":"Too many invalid credentials attempts. User temporarily locked. Please try again after few seconds."}' } : poolFetch(u, o)) });
+  await s.signIn('can@mail.example'); locked = true; assert.equal(await why(s.code(last().code)), 'slow'); assert.equal(s.waiting, 'can@mail.example', 'the code is not thrown away'); locked = false; assert.equal(await s.code(last().code), true);
+}
 {      // so many codes for one address (few.mjs): said as too many, or as none before tomorrow; another of the pool's functions that fails is not, and it is no fault of the line
   for (const [message, want] of [['CustomMessage failed with error slow.', 'slow'], ['CustomMessage failed with error slow today.', 'today'], ['CustomMessage failed with error Task timed out after 5.00 seconds.', 'ours'], ['PostAuthentication failed with error slow.', 'ours']]) { const s = make({ store: shelf(), fetch: async () => new Response(JSON.stringify({ __type: 'UserLambdaValidationException', message }), { status: 400 }) }); assert.equal(await why(s.signIn('can@mail.example')), want); }
 }

@@ -29,7 +29,7 @@ resource "aws_iam_role" "few" {
 
 data "aws_iam_policy_document" "few" {
   statement {
-    actions   = ["dynamodb:UpdateItem"]
+    actions   = ["dynamodb:UpdateItem", "dynamodb:GetItem"]
     resources = [aws_dynamodb_table.codes.arn]
   }
   statement {
@@ -89,7 +89,7 @@ resource "aws_cloudwatch_metric_alarm" "few" {
 # Somebody had all of a day's codes: a member who cannot sign in before tomorrow, perhaps because a stranger asked for them.
 resource "aws_cloudwatch_metric_alarm" "few_day" {
   alarm_name          = "${var.name}-few-day"
-  alarm_description   = "An address has had its ${var.codes.day} sign-in codes of the day, and one more was asked for: that member cannot sign in before tomorrow (Türkiye's midnight). Somebody else may have asked for them to keep the member out. See docs/arch/online-server.md, Who may sign up."
+  alarm_description   = "An address has had its ${var.codes.day} sign-in codes of the day, and one more was asked for: that member cannot sign in before tomorrow (Türkiye's midnight). Somebody else may have asked for them to keep the member out: tools/online/free.mjs lets the member in again. See docs/arch/online-server.md, Who may sign up."
   namespace           = var.name
   metric_name         = "DayFull"
   statistic           = "Sum"
