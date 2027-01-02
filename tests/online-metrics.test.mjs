@@ -54,6 +54,10 @@ try {
   const log2 = createLog({ dir, everyMs: 1e9, now: () => new Date('2026-12-21T10:00:00Z') }); await log2.ready; console.error = said; assert.ok(!readdirSync(dir).includes('2026-10-02.jsonl'));
   const c2 = { ip: ADDRESS }; log2.opened(c2, { headers: {} }); for (let i = 0; i < 500; i++) log2.event('refused', c2, { why: 'gone' }); const c3 = { ip: '203.0.113.8' }; log2.opened(c3, { headers: {} }); for (let i = 0; i < 500; i++) log2.event('struck', c3, {}); log2.event('enter', c2, { room: 'r', player: 'p' }); log2.close();
   const end = readLines(join(dir, '2026-12-21.jsonl')); assert.equal(end.filter((l) => l.type === 'refused').length, 20); assert.equal(end.filter((l) => l.type === 'struck').length, 20); assert.equal(end.find((l) => l.type === 'closed').code, 1012);
+  // a day has an end, also after a new start; the next one begins anew
+  let when = new Date('2026-12-22T10:00:00Z'); const full = () => createLog({ dir, everyMs: 1e9, dayMax: 5000, now: () => when }), c4 = { ip: '203.0.113.9' }, fly = (log, n) => { log.opened(c4, { headers: {} }); for (let i = 0; i < n; i++) log.event('mode', c4, { mode: 'ghost' }); }; const log3 = full(); fly(log3, 500); log3.close(); const log4 = full(); fly(log4, 500);
+  when = new Date('2026-12-23T10:00:00Z'); fly(log4, 1); log4.close(); const last = readLines(join(dir, '2026-12-22.jsonl')); assert.ok(readFileSync(join(dir, '2026-12-22.jsonl')).length < 5300); assert.equal(last.at(-1).type, 'full'); assert.equal(last.filter((l) => l.type === 'full').length, 1); assert.ok(readLines(join(dir, '2026-12-23.jsonl')).some((l) => l.type === 'mode'));
+  const log5 = createLog({ dir, everyMs: 1e9, now: () => new Date('2026-12-24T10:00:00Z') }); for (let i = 0; i < 10050; i++) { const c = { ip: `c${i}` }; log5.opened(c, { headers: {} }); log5.event('struck', c, {}); } log5.close(); assert.equal(readLines(join(dir, '2026-12-24.jsonl')).filter((l) => l.type === 'struck').length, 10000, 'addresses nobody counts any more write nothing');
 } finally { rmSync(dir, { recursive: true }); }
 
 // ---- the page's own numbers over ten seconds, on a display of 60 and of 144 pictures a second

@@ -1,7 +1,8 @@
 // The online window: opens a room from the menu, or enters the one an invitation (?oda=) names. The connection is made here,
 // so that whatever is in the way (a full room, a name that cannot be used) is said where it can be put right.
 //
-//   openRoom({ map, spawnId, spawnName, aircraftId, aircraftName, night, shown })   from the menu → the client, or null (closed); shown(): its first window is there
+//   openRoom(wish, why, shown)                               from the menu → the client, or null (closed)
+//       wish() → { map, spawnId, spawnName, aircraftId, aircraftName, night }: asked when the window opens. shown(): called just before a window does; false: none any more
 //   enterRoom({ room, aircraftId, loader })                          → { aircraftId, spawnId, map, night, online: client }, or null
 //   rejoin(room)                                             the same flight on a page loaded again → { client }, or { lost: why, in words }
 import { AIRCRAFT } from '../aircraft/registry.js';
@@ -73,8 +74,9 @@ function show({ title, intro, note, go, blocked, again, jets, name, mode, enter,
       } catch (err) {
         client.leave();
         if (members && !members.now) { finish({ out: 'member' }); return; }      // (the members' side has ended the session)
+        if (err.rename && err.why === 'old-code') { members.signOut(); finish({ out: 'member' }); return; }      // (refused with a new session too: signing in again is the way)
         if (err.rename && err.why === 'closed') nameIn.value = members.now.name;      // (the next press flies)
-        bad.textContent = err.rename && err.why !== 'name-bad' ? (err.why === 'closed' ? $t('Şu an isim değiştirilemiyor. Eski isminle uçabilirsin, yeni ismi daha sonra dene.') : `${$t('İsmin değiştirilemedi.')} ${whyText({ line: 'silent', 'old-code': 'member' }[err.why] || err.why)}`) : whyText(err.why === 'line' ? 'silent' : err.why === 'member' && members ? '?' : err.why); busy = goBtn.disabled = false; goBtn.textContent = go;
+        bad.textContent = err.rename && err.why !== 'name-bad' ? (err.why === 'closed' ? $t('Şu an isim değiştirilemiyor. Eski isminle uçabilirsin, yeni ismi daha sonra dene.') : `${$t('İsmin değiştirilemedi.')} ${whyText(err.why === 'line' ? 'silent' : err.why)}`) : whyText(err.why === 'line' ? 'silent' : err.why === 'member' && members ? '?' : err.why); busy = goBtn.disabled = false; goBtn.textContent = go;
       }
     };
     if (me) {
@@ -103,18 +105,17 @@ function show({ title, intro, note, go, blocked, again, jets, name, mode, enter,
   });
 }
 
-export async function openRoom(wish, why) {
-  const { map, spawnId, spawnName, aircraftId, aircraftName, night, shown } = wish;
-  const blocked = !ROOM_MAPS.includes(map) ? $t('Dünya haritasında online uçuş henüz yok. San Francisco, İstanbul veya Türkiye haritasını seç.')
-    : !ALLOWED.includes(aircraftId) ? $t('Bu uçakla online uçuş henüz yok.') : '';
-  const who = blocked || !roomsAt() ? {} : await door(why, shown);
-  if (!who) return null;
-  shown?.();
+export async function openRoom(wish, why, shown = () => true) {
+  const barred = ({ map, aircraftId }) => (!ROOM_MAPS.includes(map) ? $t('Dünya haritasında online uçuş henüz yok. San Francisco, İstanbul veya Türkiye haritasını seç.')
+    : !ALLOWED.includes(aircraftId) ? $t('Bu uçakla online uçuş henüz yok.') : '');
+  const who = barred(wish()) || !roomsAt() ? {} : await door(why, shown);
+  if (!who || !shown()) return null;
+  const { map, spawnId, spawnName, aircraftId, aircraftName, night } = wish(), blocked = barred({ map, aircraftId });
   const r = await show({ members: who.members,
     title: $t('Oda aç'), intro: $t`${aircraftName} · ${spawnName}. Oda açılınca davet linkini arkadaşlarına gönderirsin.`, note: roomsAt() ? '' : homeOnly(), go: $t('Oda aç ve uç'), blocked, pass: 'new',
     enter: { create: { map, night: !!night, spawn: spawnId }, aircraft: aircraftId },
   });
-  return r?.out ? openRoom(wish, r.out) : (r && r.client) || null;
+  return r?.out ? openRoom(wish, r.out, shown) : (r && r.client) || null;
 }
 
 export async function enterRoom(wish, why) {

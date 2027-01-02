@@ -26,6 +26,18 @@ assert.equal((await open()).button.length, 0); assert.deepEqual(asked, [], 'the 
 location.hostname = 'localhost';
 for (const r of [null, false]) { rooms = r; assert.equal((await open()).button.length, 0, `rooms: ${r}`); }
 
+// ---- on the internet: the members' side takes its time. The menu says so and goes on; whoever starts something else is not called back
+{
+  const plain = globalThis.fetch; let answer = null; globalThis.__GK_ROOMS__ = 'https://rooms.example'; location.hostname = 'fs.example.org';
+  globalThis.fetch = async (url, o) => { const u = String(url?.url ?? url); if (u === 'https://rooms.example/online') return new Response(JSON.stringify({ online: true, members: { url: 'https://pool.example/', client: 'c' } })); if (u !== 'https://pool.example/') return plain(url, o); await new Promise((r) => { answer = r; }); return new Response(JSON.stringify({ __type: 'NotAuthorizedException', message: 'Refresh Token has expired' }), { status: 400 }); };
+  const member = () => localStorage.setItem('gokyuzu.online.member', JSON.stringify({ client: 'c', id: 'i', access: 'a', refresh: 'r', until: 0, name: 'Ada' })), long = () => new Promise((r) => setTimeout(r, 400)), win = () => document.body.querySelector('dialog.gkol');
+  member(); let m = await open(), b = m.button[0]; b.click(); await long(); assert.equal(b.textContent, 'Yükleniyor…'); assert.equal(win(), null); b.click(); answer(); await settle(); assert.equal(b.textContent, 'Online'); assert.equal(win().querySelector('h2').textContent, 'Giriş yap'); assert.equal(document.body.querySelectorAll('dialog.gkol').length, 1, 'pressed twice'); win().querySelector('.gkol-x').onclick(); await settle(); assert.equal(win(), null);
+  b.click(); await settle(); assert.ok(win(), 'and again'); const show = SmallNode.prototype.showModal; win().querySelector('.gkol-x').onclick(); await settle();
+  SmallNode.prototype.showModal = () => { throw new Error('no'); }; b.click(); await settle(); assert.equal(b.textContent, 'Tekrar dene', 'it went wrong: said, and not for ever waiting'); SmallNode.prototype.showModal = show; for (const d of document.body.querySelectorAll('dialog.gkol')) d.remove();
+  member(); m = await open(); b = m.button[0]; b.click(); await long(); m.box.querySelector('.gkm-fly').click(); const c = await m.choice; assert.ok(c.aircraftId && !c.online, 'the menu goes on meanwhile'); answer(); await settle(); assert.equal(win(), null, 'no window over the flight');
+  delete globalThis.__GK_ROOMS__; globalThis.fetch = plain; location.hostname = 'localhost';
+}
+
 rooms = true;
 const { box, choice, button } = await open(); assert.equal(button.length, 1); assert.equal(box.querySelector('.gkm-duel').nextElementSibling, button[0]);
 button[0].click(); await settle(); await new Promise((r) => setTimeout(r, 50));

@@ -123,7 +123,7 @@ const settle = async () => { for (let i = 0; i < 40; i++) await new Promise((r) 
 const waits = [], timeout = AbortSignal.timeout; AbortSignal.timeout = (ms) => { waits.push(ms); return timeout.call(AbortSignal, ms); };
 const { openRoom, enterRoom } = await import('../src/online/lobby.js'), win = () => document.body.querySelector('dialog'), q = (s) => win().querySelector(s), all = (s) => win().querySelectorAll(s);
 const field = (name) => all('input').find((i) => i.name === name), press = async () => { q('form').onsubmit({ preventDefault() {} }); await settle(); }, bad = () => q('.gkol-bad').textContent, title = () => q('h2').textContent;
-const start = { map: 'ist', spawnId: 'x', spawnName: 'Boğaz', aircraftId: 'f16', aircraftName: 'F-16C', night: false };
+const start = () => ({ map: 'ist', spawnId: 'x', spawnName: 'Boğaz', aircraftId: 'f16', aircraftName: 'F-16C', night: false });
 let r = enterRoom({ room: 'r'.repeat(22), loader: null }); await settle();
 assert.equal(title(), 'Üye ol'); assert.deepEqual(sockets, [], 'no line to the rooms before signing in');
 await press(); assert.match(bad(), /E-posta|e-posta/); field('email').value = 'ece@mail.example'; await press(); assert.match(bad(), /Bir isim yaz/);
@@ -134,7 +134,7 @@ field('code').value = last().code; await press(); assert.equal(title(), 'Odaya k
 assert.equal(q('input').value, 'Ece'); q('input').value = 'Ece Su'; await press(); const e = await r;
 assert.equal(e.online.players[0].name, 'Ece Su'); assert.equal(sockets[0], 'wss://rooms.example/online'); assert.ok(!('email' in sent[0]) && sent[0].session); e.online.leave();
 // a member is not asked again; an ended session goes to the sign-in, and from there on
-let shown = 0; r = openRoom({ ...start, shown: () => { shown++; } }); assert.equal(shown, 0); await settle(); assert.equal(title(), 'Oda aç'); assert.ok(shown, 'the menu hears that its window is there'); assert.doesNotMatch(win().textContent, /ev ağında/);
+let shown = 0; r = openRoom(start, '', () => { shown++; return true; }); assert.equal(shown, 0); await settle(); assert.equal(title(), 'Oda aç'); assert.ok(shown, 'the menu hears that its window is there'); assert.doesNotMatch(win().textContent, /ev ağında/);
 const good = pool.refresh.size; assert.ok(good); pool.refresh.clear(); t += 7200e3; sent.length = 0; await press();
 assert.equal(title(), 'Giriş yap'); assert.match(bad(), /süresi doldu/);
 field('email').value = 'yok@mail.example'; await press(); assert.match(bad(), /üyelik yok/);
@@ -142,6 +142,13 @@ field('email').value = 'ece@mail.example'; await press(); field('code').value = 
 // the new name is refused, not the room: said so, and the old one still flies
 r = openRoom(start); await settle(); { const had = q('input').value; q('input').value = 'Yeni'; slow = true; await press(); slow = false; assert.match(bad(), /İsmin değiştirilemedi\. Çok fazla deneme/); closed = true; await press(); assert.match(bad(), /isim değiştirilemiyor.*Eski isminle/); assert.equal(q('input').value, had); await press(); closed = false; } (await r).leave();
 r = openRoom(start); await settle(); { const call = pool.call; pool.call = (t, b) => (/UpdateUser/.test(t) ? { status: 400, body: { __type: 'InvalidParameterException', message: 'nickname' } } : call(t, b)); q('input').value = 'Yeni'; await press(); assert.match(bad(), /^Bu ismi kullanamazsın/); pool.call = (t, b) => { const a = call(t, b); if (/UpdateUser/.test(t)) slow = true; return a; }; await press(); slow = false; pool.call = call; assert.match(bad(), /^Çok fazla deneme/, 'the name is the new one already'); await press(); } (await r).leave();
+// a new name that is refused with a new session too: to the sign-in, not the same words again at every press
+{
+  r = openRoom(start); await settle(); const call = pool.call; let asked = 0; pool.call = (t, b) => (/UpdateUser/.test(t) ? (asked++, { status: 400, body: { __type: 'NotAuthorizedException', message: 'Access Token has been revoked' } }) : call(t, b)); q('input').value = 'Yepyeni'; await press(); assert.equal(asked, 2); assert.equal(title(), 'Giriş yap'); assert.match(bad(), /Girişinin süresi doldu/); pool.call = call;
+  field('email').value = 'ece@mail.example'; await press(); field('code').value = last().code; await press(); assert.equal(title(), 'Oda aç'); q('.gkol-x').onclick(); assert.equal(await r, null);
+}
+// nobody waits for the window any more: none opens, neither the sign-in's nor the room's
+assert.equal(await openRoom(start, '', () => false), null); assert.equal(win(), null);
 // the room server refuses a good session: a new one, once, and nobody is signed out
 r = openRoom(start); await settle(); refuse = 1; sent.length = 0; await press(); assert.equal(sent.length, 2); (await r).leave();
 r = openRoom(start); await settle(); refuse = 9; await press(); assert.equal(title(), 'Oda aç'); assert.match(bad(), /girilemedi/); refuse = 0; await press(); (await r).leave();

@@ -124,6 +124,6 @@ try {
     }
     say('alone', runs.alone); say('eight', runs.eight); await a.context().close();
   }
-} catch (e) { code = 1; say('stopped', e.stack?.slice(0, 600) || String(e)); for (const [i, c] of browser.contexts().entries()) for (const p of c.pages()) await p.screenshot({ path: path.join(out, `stopped-${i}.png`), timeout: 10000, mask: [p.locator('input[name=email]'), p.locator('dialog header p')] }).catch(() => {}); }
+} catch (e) { code = 1; say('stopped', hide(e.stack || String(e)).slice(0, 600)); for (const [i, c] of browser.contexts().entries()) for (const p of c.pages()) await p.screenshot({ path: path.join(out, `stopped-${i}.png`), timeout: 10000, mask: [p.locator('input[name=email]'), p.locator('dialog header p')] }).catch(() => {}); }
 say('errors on the page', [...new Set(errors)].slice(0, 20));
 await browser.close(); server?.kill(); process.exit(code);
