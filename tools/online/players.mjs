@@ -23,7 +23,8 @@ const args = process.argv.slice(2), value = (n, d) => { const i = args.indexOf(`
 const [site, rooms, file] = args, WIN = process.platform === 'win32', out = path.resolve(value('out', '.')), quality = value('quality', 'high'), secs = Number(value('secs', 20)), turns = Number(value('turns', 2));
 const kept = JSON.parse(fs.readFileSync(file, 'utf8')), siteHost = new URL(site).hostname, roomHost = new URL(rooms).hostname, ip = value('ip', roomHost), wait = (ms) => new Promise((f) => setTimeout(f, ms));
 fs.mkdirSync(out, { recursive: true });
-const facts = {}, say = (k, v) => { facts[k] = v; console.log(k, JSON.stringify(v)); fs.writeFileSync(path.join(out, 'facts.json'), JSON.stringify(facts, null, 1)); };
+const hide = (v) => (value('signup') && v !== undefined ? JSON.parse(JSON.stringify(v).replaceAll(value('signup'), 'the address')) : v);      // (--signup may be a real one)
+const facts = {}, say = (k, x) => { const v = facts[k] = hide(x); console.log(k, JSON.stringify(v)); fs.writeFileSync(path.join(out, 'facts.json'), JSON.stringify(facts, null, 1)); };
 const at = (a, p) => { const s = [...a].sort((x, y) => x - y); return s.length ? +s[Math.min(s.length - 1, Math.floor(s.length * p))].toFixed(1) : null; };
 const listen = (s) => new Promise((f) => s.listen(0, '127.0.0.1', () => f(s.address().port)));
 
@@ -45,7 +46,7 @@ const browser = await chromium.launch({ headless: !WIN, ...(WIN && { channel: 'c
 
 const errors = [];
 async function open(url, member) {
-  const ctx = await browser.newContext({ viewport: { width: 1920, height: 1080 }, locale: 'tr-TR', ignoreHTTPSErrors: true }), page = await ctx.newPage();
+  const ctx = await browser.newContext({ viewport: { width: 1920, height: 1080 }, locale: 'tr-TR', ignoreHTTPSErrors: !!value('root') }), page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push(e.message.slice(0, 200))); page.on('console', (m) => { if (m.type() === 'error') errors.push(`${m.text().slice(0, 120)} ${m.location().url.slice(0, 120)}`); });
   await ctx.addInitScript(([at, k, here]) => {
     if (location.origin !== here) return; if (!globalThis.__GK_ROOMS__) globalThis.__GK_ROOMS__ = at;
@@ -123,6 +124,6 @@ try {
     }
     say('alone', runs.alone); say('eight', runs.eight); await a.context().close();
   }
-} catch (e) { code = 1; say('stopped', e.stack?.slice(0, 600) || String(e)); for (const [i, c] of browser.contexts().entries()) for (const p of c.pages()) await p.screenshot({ path: path.join(out, `stopped-${i}.png`), timeout: 10000 }).catch(() => {}); }
+} catch (e) { code = 1; say('stopped', e.stack?.slice(0, 600) || String(e)); for (const [i, c] of browser.contexts().entries()) for (const p of c.pages()) await p.screenshot({ path: path.join(out, `stopped-${i}.png`), timeout: 10000, mask: [p.locator('input[name=email]'), p.locator('dialog header p')] }).catch(() => {}); }
 say('errors on the page', [...new Set(errors)].slice(0, 20));
 await browser.close(); server?.kill(); process.exit(code);

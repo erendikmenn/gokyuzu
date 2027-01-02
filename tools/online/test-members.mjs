@@ -5,7 +5,7 @@
 //   AWS_PROFILE=… node tools/online/test-members.mjs --remove           deletes every test member that is left
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { writeFileSync } from 'node:fs';
+import { existsSync, chmodSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 const REGION = process.env.ONLINE_REGION || 'eu-central-1', END = '@test.irtifa.invalid';
@@ -31,5 +31,5 @@ export function removeAll(pool = poolOf('irtifa-online')) {
 }
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   if (process.argv[2] === '--remove') console.log(`${removeAll()} removed`);
-  else { const m = await testMembers(Number(process.argv[2])); writeFileSync(process.argv[3], JSON.stringify(process.argv.includes('--pages') ? m.kept : m.sessions), { mode: 0o600 }); console.log(`${m.sessions.length} sessions`); }
+  else { const m = await testMembers(Number(process.argv[2])); if (existsSync(process.argv[3])) chmodSync(process.argv[3], 0o600); writeFileSync(process.argv[3], JSON.stringify(process.argv.includes('--pages') ? m.kept : m.sessions), { mode: 0o600 }); console.log(`${m.sessions.length} sessions`); }
 }
