@@ -1,16 +1,16 @@
-// Counts the codes (mail.tf): how many were sent, how many came back or were called spam so that Amazon holds them against the account, and
+// Counts the codes (mail.tf): how many arrived, how many came back or were called spam so that Amazon holds them against the account, and
 // how many never arrived without that: held back by Amazon itself, refused, a full mailbox. An automatic answer is neither, and its own test
 // addresses count as nothing: with those anybody could close signing up at no cost. The line in the log is the metric; no address is written.
 const HELD = ['OnAccountSuppressionList', 'OnTenantSuppressionList', 'EmailValidationSuppressed'], ANSWERS = ['AutoReply', 'OutOfOffice'], TEST = /@simulator\.amazonses\.com>?$/i;
 
-/** → 'Sent' | 'Back' | 'Spam' | 'Lost' | null: what one event of Amazon SES counts as */
+/** → 'Arrived' | 'Back' | 'Spam' | 'Lost' | null: what one event of Amazon SES counts as */
 export function counts({ eventType, bounce, complaint, mail }) {
   const to = (bounce?.bouncedRecipients || complaint?.complainedRecipients)?.map((r) => r.emailAddress) || mail?.destination || [], sub = bounce?.bounceSubType || complaint?.complaintSubType;
   if (to.length && to.every((a) => TEST.test(a))) return null;
-  if (eventType === 'Send') return 'Sent';
+  if (eventType === 'Delivery') return 'Arrived';
   if (eventType === 'Reject') return 'Lost';
   if (eventType === 'Bounce') return HELD.includes(sub) ? 'Lost' : bounce?.bounceType === 'Permanent' ? 'Back' : ANSWERS.includes(sub) ? null : 'Lost';
-  return eventType === 'Complaint' && !HELD.includes(sub) ? 'Spam' : null;
+  return eventType !== 'Complaint' ? null : HELD.includes(sub) ? 'Lost' : 'Spam';
 }
 
 const seen = new Set();      // (the same may come twice; this function is one or two machines, and each keeps what it had last)
