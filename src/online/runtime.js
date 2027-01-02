@@ -132,7 +132,7 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
   const teamsKey = el('button', 'gko-more', panel); teamsKey.type = 'button'; let sure = 0; teamsKey.onclick = () => { if (!client.teams || sure > performance.now()) { sure = 0; client.setTeams(!client.teams); } else { sure = performance.now() + 3000; say($t('Takımlar herkes için dağıtılsın mı? Yeniden bas.')); } };
   const warn = el('div', 'gko-note', panel), people = el('div', 'gko-people', panel);
   invite.onclick = async () => {
-    const url = inviteUrl({ room: client.room, map: state.choice.map, night }, undefined, true);
+    const url = inviteUrl({ room: client.room, map: state.choice.map, route: client.start?.route, night }, undefined, true);
     const ok = await copyText(url, panel);
     invite.textContent = ok ? $t('Link kopyalandı') : $t('Linki seçip kopyala');
     setTimeout(() => { invite.textContent = $t('Davet linkini kopyala'); if (ok && open && touch()) toggle(); }, ok && touch() ? 900 : 2500);      // (it lies over the stick there)

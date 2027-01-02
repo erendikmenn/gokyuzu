@@ -40,7 +40,8 @@ A page opened through a private network that runs over the internet (Tailscale, 
 - **The panel at the top left** closes with its × to a small button (how many are in the room; red when a player has locked on to you; with teams your own team's letter) and stays closed in the next flight until that is pressed.
 - **Locking on** is a sign for the others: everybody sees over the aircraft and in the list who has marked it, and the one it is on is told. It cannot bypass the firing rules. A ghost cannot be marked, and turning into one ends it.
 - **No chat.** Names go through the leaderboard's filter (`src/net/names.js`), on both sides.
-- **Not yet:** the World map (its grid is laid out per flight, so two players' coordinates cannot be compared), collisions between players, the others' engine sound and paint, smoke, flares and the tanker. A pause shows as "paused" to the others; that has to change with combat.
+- **Room location.** Pick a map and start in the room window. On World, pick a departure and optional arrival on the chart in the menu or room window. All pilots share the same pair through the invitation, room information and restart. The room uses a fixed origin for free flight and the same great-circle projection for planned routes. The server accepts World records and bot terrain up to 21,000 km from the origin.
+- **Not yet:** collisions between players, other pilots’ engine sounds and paint, smoke and the tanker.
 
 ## How it works
 

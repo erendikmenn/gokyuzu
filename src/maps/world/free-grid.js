@@ -45,6 +45,7 @@ function localChart(frame) {
 }
 export function freeGrid(origin) {
   const initial=projection(origin);
+  let fixed=false;
   let chart=initial, frame=null, lastX=0,lastZ=0,revision=0;
   function select(value,next){
     frame=value;chart=next;revision++;
@@ -57,11 +58,15 @@ export function freeGrid(origin) {
     get basis(){return chart;},
     get revision(){return revision;},
     get frame(){return frame;},
+    // Room coordinates are shared. Recentring independently after a long
+    // flight would put two players at different places on the same chart.
+    fixOrigin(){ this.resetOrigin(); fixed=true; },
     resetOrigin(){
       if(frame)select(null,initial);
       lastX=lastZ=0;
     },
     restore(saved,p){
+      if(fixed)return false;
       if(!saved || ![saved.x,saved.z,saved.lon,saved.lat,saved.angle].every(Number.isFinite) ||
         Math.abs(saved.lon)>180 || Math.abs(saved.lat)>90 || Math.abs(saved.angle)>Math.PI ||
         Math.hypot(saved.x-p.x,saved.z-p.z)>700000)return false;
@@ -74,6 +79,7 @@ export function freeGrid(origin) {
       return true;
     },
     follow({x,z},nearAirport=false) {
+      if(fixed)return false;
       // A reset to a spawn is in the original frame. Resume sets lastX/Z
       // from the validated saved frame before the first terrain update.
       const reset=Math.hypot(x-lastX,z-lastZ)>700000;

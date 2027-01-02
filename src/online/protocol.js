@@ -14,7 +14,7 @@ export const SEND_HZ = 60;
 export const HOLD_MS = 30000;          // a lost connection's place is kept this long
 export const GHOST_NEAR = 1200; // m
 export const MODES = ['unarmed', 'armed', 'ghost'];
-export const ROOM_MAPS = ['sf', 'ist', 'tr'];   // (World's grid belongs to each flight: two players' x and z cannot be compared there)
+export const ROOM_MAPS = ['sf', 'ist', 'tr', 'world']; // World shares both anchors so every flight uses the same grid.
 export const AIRCRAFT = ['a320neo', 'b737', 'f16', 'f22', 'uh60', 'nf5', 'kaan', 'f35', 'f4'];   // = src/sim/schema.js AIRCRAFT_IDS
 export const ROOM_RE = /^[A-Za-z0-9_-]{22}$/;    // 128 random bits
 export const PASS_MIN = 6, PASS_MAX = 24;    // a room's password, letters of it

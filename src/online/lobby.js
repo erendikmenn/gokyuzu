@@ -22,10 +22,61 @@ const NAME = 'gokyuzu.online.name', SURE_MS = 1000;
 const read = (k) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
 const keep = (k, v) => { try { localStorage.setItem(k, v); } catch { /* asked again next time */ } };
 
-function show({ title, intro, note, go, blocked, again, jets, name, mode, enter, members, pass }) {
+// The host can pick a different map without changing the menu underneath.
+// A late response must never replace the selected map or create a mixed room.
+function choosePlace(parent, enter, locations) {
+  const { tabs, aircraft, load } = locations, initial = enter.create;
+  const row = el('div', 'gkol-location', parent);
+  const map = el('select', '', row), start = el('select', '', row), status = el('p', '', row);
+  const plan = el('button', 'gkol-plan', row, $t('Haritadan rota seç'));
+  plan.type = 'button';
+  map.setAttribute('aria-label', $t('Harita')); start.setAttribute('aria-label', $t('Başlangıç noktası'));
+  status.setAttribute('role', 'status');
+  for (const m of tabs) el('option', '', map, m.name).value = m.id;
+  map.value = initial.map;
+  let version = 0, ready = false;
+  function show(id, data) {
+    const info = data.map;
+    const world = id === 'world';
+    plan.hidden = !world;
+    plan.onclick = async () => {
+      if (!ready) return;
+      ready = false; map.disabled = start.disabled = plan.disabled = true;
+      try {
+        const selected = await locations.plan(info, () => plan.isConnected);
+        if (selected && plan.isConnected) show(id, selected);
+      } catch {
+        status.textContent = [info.field.id, info.arrival?.id].filter(Boolean).join(' → ') + ' · ' + $t('Harita yüklenemedi. Tekrar dene.');
+      }
+      finally { ready = true; map.disabled = start.disabled = plan.disabled = false; }
+    };
+    const choices = world ? info.module.startOptions(info.spawns, info.runways.airports[0], aircraft) : data.spawns;
+    start.replaceChildren();
+    for (const s of choices) el('option', '', start, s.name).value = s.id;
+    const preferred = id === initial.map ? initial.spawn : id === 'sf' ? aircraft.defaultSpawn : info.defaultSpawns?.[aircraft.id];
+    start.value = choices.find(s => s.id === preferred)?.id || choices[0].id;
+    const route = world && { from: info.field.id, to: info.arrival?.id || null };
+    status.textContent = world ? [route.from, route.to].filter(Boolean).join(' → ') : '';
+    const update = () => { enter.create = { map: id, night: initial.night, spawn: start.value, ...(route && { route }) }; };
+    start.onchange = update; start.disabled = false; ready = true; update();
+  }
+  map.onchange = async () => {
+    const id = map.value, ticket = ++version;
+    ready = false; plan.hidden = true; start.disabled = true; start.replaceChildren(); status.textContent = $t('Harita hazırlanıyor…');
+    try {
+      const data = await load(id);
+      if (ticket === version) show(id, data);
+    } catch { if (ticket === version) status.textContent = $t('Harita yüklenemedi. Başka bir harita seç.'); }
+  };
+  show(initial.map, locations.current);
+  return { name: () => start.selectedOptions?.[0]?.textContent, ready: () => ready && !!start.value, lock: on => { plan.disabled = map.disabled = on; start.disabled = on || !ready; } };
+}
+
+function show({ locations, title, intro, note, go, blocked, again, jets, name, mode, enter, members, pass }) {
   const { head, form, close, run } = lobbyDialog();
   const top = el('h2', '', head, title), lead = el('p', '', head, intro); top.id = 'gkol-title'; if (note && !blocked) el('p', 'gkol-home', head, note);
   const field = (text, wide) => { const f = el('fieldset', wide ? 'gkol-wide' : '', form); el('legend', '', f, text); return f; };
+  const place = locations && !blocked && choosePlace(field($t('HARİTA VE BAŞLANGIÇ'), true), enter, locations);
   const nameField = field($t('İSMİN')), nameIn = el('input', '', nameField); nameIn.maxLength = NAME_MAX; nameIn.autocomplete = 'off'; nameIn.spellcheck = false; nameIn.placeholder = members ? '' : $t('Boş bırakırsan Pilot'); nameIn.value = members ? members.wanted || members.now?.name || '' : name || read(NAME); nameIn.setAttribute('aria-label', $t('İsmin'));
   const seen = el('p', 'gkol-say', nameField, $t('Odadaki herkes ismini ve uçağını görür. Hayalet değilsen yerini de görür.')); seen.id = 'gkol-seen'; nameIn.setAttribute('aria-describedby', 'gkol-seen');
   const me = members && el('div', 'gkol-me', nameField);
@@ -59,21 +110,24 @@ function show({ title, intro, note, go, blocked, again, jets, name, mode, enter,
       if (gone) { finish(null); return; }
       if (blocked) { if (again) location.reload(); else finish(null); return; }
       if (busy) return;
+      if (place && !place.ready()) { bad.textContent = $t('Başlangıç noktası seç.'); return; }
       const checked = cleanName(nameIn.value);
       if (members && checked.ok && !checked.name) { bad.textContent = $t('Bir isim yaz.'); nameIn.focus(); return; }
       if (!checked.ok) { bad.textContent = whyText(`name-${checked.reason}`); nameIn.focus(); return; }
       const word = passIn ? passIn.value.trim() : '';
       if (passIn && (word ? word.length < PASS_MIN : pass !== 'new')) { bad.textContent = word ? $t`Şifre en az ${PASS_MIN} karakter olmalı.` : whyText('pass'); passIn.focus(); return; }
       busy = goBtn.disabled = true; bad.textContent = ''; goBtn.textContent = $t('Bağlanıyor…');
+      place?.lock(true);
       const client = createClient({ url: socketUrl() });
       try {
         if (members && checked.name && checked.name !== members.now?.name) await members.rename(checked.name).catch((e) => { throw Object.assign(e, { rename: checked.name !== members.now?.name }); });
         const welcome = await client.enter({ ...enter, ...(teamIn?.checked && { create: { ...enter.create, teams: true } }), name: checked.name || '', aircraft: jet || enter.aircraft, mode: kind, ...(passIn && word && { pass: word }), ...(members && { session: members.session }) });
         if (over()) { client.leave(); return; }
+        if (place && client.start) client.start.name = place.name();
         keep(NAME, checked.name || ''); keepMode(kind); members?.content();
         finish({ client, welcome, aircraftId: jet || enter.aircraft });
       } catch (err) {
-        client.leave();
+        client.leave(); place?.lock(false);
         if (members && !members.now) { finish({ out: 'member' }); return; }      // (the members' side has ended the session)
         const old = err.rename && (['closed', 'old-code'].includes(err.why) || (err.why !== 'name-bad' && checked.name === members.wanted)); if (old) nameIn.value = members.now.name;      // (the next press flies: also for somebody whose sign-up could not set it, who never saw the other name. Refused with a new session too: that one may be good for the room all the same, which says so if not)
         bad.textContent = err.rename && err.why !== 'name-bad' ? (old ? $t('Şu an isim değiştirilemiyor. Eski isminle uçabilirsin, yeni ismi daha sonra dene.') : `${$t('İsmin değiştirilemedi.')} ${whyText(err.why === 'line' ? 'silent' : err.why)}`) : whyText(err.why === 'line' ? 'silent' : err.why === 'member' && members ? '?' : err.why); busy = goBtn.disabled = false; goBtn.textContent = go;
@@ -105,17 +159,17 @@ function show({ title, intro, note, go, blocked, again, jets, name, mode, enter,
   });
 }
 
-export async function openRoom(wish, why, shown = () => true) {
-  const barred = ({ map, aircraftId }) => (!ROOM_MAPS.includes(map) ? $t('Dünya haritasında online uçuş henüz yok. San Francisco, İstanbul veya Türkiye haritasını seç.')
+export async function openRoom(wish, why, shown = () => true, locations) {
+  const barred = ({ map, aircraftId }) => (!ROOM_MAPS.includes(map) || (map === 'world' && !MAPS.world) ? $t('Dünya haritasında online uçuş henüz yok. San Francisco, İstanbul veya Türkiye haritasını seç.')
     : !ALLOWED.includes(aircraftId) ? $t('Bu uçakla online uçuş henüz yok.') : '');
   const who = barred(wish()) || !roomsAt() ? {} : await door(why, shown);
   if (!who || !shown()) return null;
   const { map, spawnId, spawnName, aircraftId, aircraftName, night } = wish(), blocked = barred({ map, aircraftId });
   const r = await show({ members: who.members,
-    title: $t('Oda aç'), intro: $t`${aircraftName} · ${spawnName}. Oda açılınca davet linkini arkadaşlarına gönderirsin.`, note: roomsAt() ? '' : homeOnly(), go: $t('Oda aç ve uç'), blocked, pass: 'new',
+    locations: locations?.(), title: $t('Oda aç'), intro: locations ? $t`${aircraftName} · Oda açılınca davet linkini arkadaşlarına gönderirsin.` : $t`${aircraftName} · ${spawnName}. Oda açılınca davet linkini arkadaşlarına gönderirsin.`, note: roomsAt() ? '' : homeOnly(), go: $t('Oda aç ve uç'), blocked, pass: 'new',
     enter: { create: { map, night: !!night, spawn: spawnId }, aircraft: aircraftId },
   });
-  return r?.out ? openRoom(wish, r.out, shown) : (r && r.client) || null;
+  return r?.out ? openRoom(wish, r.out, shown, locations) : (r && r.client) || null;
 }
 
 export async function enterRoom(wish, why) {
@@ -139,14 +193,25 @@ export async function enterRoom(wish, why) {
   const here = info ? [...info.players] : [];
   const own = last ? here.findIndex((p) => p.name === last.shown) : -1;
   if (own >= 0) here.splice(own, 1);                     // (a page loaded again: its own place is kept for it)
-  const from = info && (await startName(info.map, info.spawn, loader));
+  let from = '';
+  if (info) {
+    try {
+      if (info.map === 'world') {
+        const { map } = await loadMap('world', loader);
+        const route = info.route;
+        if (map.field.id !== route.from || (map.arrival?.id || null) !== route.to) await map.selectAirport(route.from, route.to);
+        if (!map.spawns.some(s => s.id === info.spawn)) throw Error('unknown start');
+      }
+      from = await startName(info.map, info.spawn, loader);
+    } catch { blocked = $t('Harita yüklenemedi. Tekrar dene.'); again = true; }
+  }
   const jets = [aircraftId, last && last.aircraft, here[0] && here[0].aircraft, 'f16'].find((id) => ALLOWED.includes(id) && AIRCRAFT.some((a) => a.id === id));
   const r = await show({ members: who.members,
     title: last ? $t('Odaya dön') : $t('Odaya katıl'), go: $t('Katıl ve uç'), blocked, again, jets, name: last && last.name, mode: last && last.mode, enter: { room, ...(last?.pass && { pass: last.pass }) }, pass: info?.locked && !last && 'ask',
     intro: !info ? $t('Davet linkinin odası açılamadı.') : info.locked ? $t`${from} · Şifreli oda, içeride ${info.inside} kişi var` : here.length ? $t`${from} · Odada: ${here.map((p) => `${p.name} (${shortName(p.aircraft)})`).join(', ')}` : $t`${from} · Odada şu an kimse yok`,
   });
   if (r?.out || r?.left) return enterRoom(wish, r.out);      // (signed out: somebody else may sign in for the same room)
-  return r && { aircraftId: r.aircraftId, spawnId: r.welcome.spawn, map: r.welcome.map, night: r.welcome.night, livery: null, stores: storageGet(storesKey(r.aircraftId)) || '', online: r.client };
+  return r && { aircraftId: r.aircraftId, spawnId: r.welcome.spawn, map: r.welcome.map, ...(r.welcome.route?.to && { destination: r.welcome.route.to }), night: r.welcome.night, livery: null, stores: storageGet(storesKey(r.aircraftId)) || '', online: r.client };
 }
 
 /** Where the room starts: San Francisco, KSFO Pist 28R. */

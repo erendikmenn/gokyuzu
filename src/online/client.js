@@ -134,6 +134,7 @@ export function createClient({ url, WebSocket: Socket = globalThis.WebSocket, an
   function text(m) {
     if (m.type === 'welcome') {
       client.latest.clear();
+      client.start = { map: m.map, spawn: m.spawn, route: m.route };
       Object.assign(client, { combat: client.combat !== false && m.combat === true, room: m.room, slot: m.slot, players: m.players, owner: m.owner ?? -1, locked: !!m.locked, teams: m.teams ?? null });
       clearTimeout(late); tries = 0; renewed = false;
       me = { ...me, room: m.room, token: m.token, create: undefined, reopen: m.reopen, key: m.key || me.key };

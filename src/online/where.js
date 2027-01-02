@@ -22,9 +22,13 @@ export const socketUrl = () => `${roomsAt().replace(/^http/, 'ws') || `${locatio
 /** Can another device open this page's address, or the one it is known by in the home network? */
 export const reachable = () => !HERE.test(location.hostname) || !!home;
 /** The address friends open (`share`: the home network's, where this page was opened at localhost): the same map, time of day and weather, and the room. */
-export function inviteUrl({ room, map, night }, params = new URLSearchParams(location.search), share = false) {
+export function inviteUrl({ room, map, night, route }, params = new URLSearchParams(location.search), share = false) {
   const q = new URLSearchParams({ map, oda: room });
   if (night) q.set('night', '1');
+  if (map === 'world' && route) {
+    q.set('from', route.from);
+    if (route.to) q.set('to', route.to);
+  }
   for (const k of ['hava', 'tohum']) if (params.get(k)) q.set(k, params.get(k));
   return `${share && home && HERE.test(location.hostname) ? home : location.origin}${location.pathname}?${q}`;
 }

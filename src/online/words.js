@@ -20,6 +20,13 @@ const CSS = `
 .gkol form{padding:18px 24px 22px;display:grid;gap:15px}
 .gkol fieldset{border:0;margin:0;padding:0;min-width:0}
 .gkol legend{color:#acbed3;padding:0;margin:0 0 7px}
+.gkol select{width:100%;min-width:0;max-width:100%;font:650 15px var(--gk-sans);border:1px solid #35465b;background:#142232;color:inherit;border-radius:10px;padding:11px 9px}
+.gkol select:focus-visible{outline:2px solid #89e5d4}
+.gkol .gkol-location{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:9px}
+.gkol .gkol-location p{align-self:center;color:#89e5d4}
+.gkol .gkol-location p:empty{display:none}
+.gkol .gkol-plan{background:#15323b;color:#89e5d4;border-radius:9px;border:1px solid #3b716f;min-height:40px;font-size:14px}
+@media(max-width:520px){.gkol .gkol-location{grid-template-columns:1fr}}
 .gkol input{width:100%;font:650 17px var(--gk-sans);color:inherit;background:#142232;border:1px solid #2d4054;border-radius:10px;padding:11px 12px}
 .gkol .gkol-tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px}.gkol [hidden]{display:none}.gkol .gkol-me{display:flex;gap:18px;flex-wrap:wrap}.gkol .gkol-link{min-height:44px;color:#9fe9df;text-decoration:underline;font-size:14px;padding:0}.gkol .gkol-link[aria-disabled=true]{color:#8b9bab;text-decoration:none;cursor:default}.gkol summary{cursor:pointer;min-height:44px;line-height:44px;color:#9fe9df;font-size:14px}
 .gkol .gkol-check{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}.gkol .gkol-check input{width:22px;height:22px;flex:none;accent-color:#ff9568}
@@ -48,7 +55,7 @@ export function lobbyDialog() {
   const run = (setUp) => new Promise((done) => {
     let over = false;
     // (a key pressed while nothing has the focus, after a click on the text or past the last button: not the game's, whose Tab leaves for the menu)
-    const beside = (e) => { if (!dialog.contains(e.target)) e.stopImmediatePropagation(); };
+    const beside = (e) => { if (!dialog.contains(e.target) && !e.target?.closest?.('.gkwp')) e.stopImmediatePropagation(); };
     const finish = (r) => { if (over) return; over = true; removeEventListener('keydown', beside, true); dialog.close(); dialog.remove(); done(r); };
     dialog.addEventListener('keydown', (e) => e.stopPropagation()); addEventListener('keydown', beside, true);      // (a key let go is the game's too: one held when this opened must not stick)
     dialog.addEventListener('cancel', (e) => { e.preventDefault(); finish(null); });
