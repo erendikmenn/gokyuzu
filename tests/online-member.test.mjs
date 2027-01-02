@@ -48,6 +48,10 @@ assert.equal(await back.code(last().code), false, 'the address is proved, a seco
   const half = make({ store: shelf(), fetch: async (u, o) => { closed = /Resend/.test(o.headers['X-Amz-Target']); try { return await poolFetch(u, o); } finally { closed = false; } } }); assert.equal(await why(half.join('yarim@mail.example', 'Yarim')), 'closed', 'between the two calls');
   const busy = make({ store: shelf(), fetch: async (u, o) => { slow = /Resend/.test(o.headers['X-Amz-Target']); try { return await poolFetch(u, o); } finally { slow = false; } } }); assert.equal(await why(busy.signIn('yarim@mail.example')), 'slow');
 }
+{      // five wrong codes, perhaps somebody else's: the right one is refused for a while, and is good after that
+  let locked = false; const s = make({ store: shelf(), fetch: async (u, o) => (locked && /Respond/.test(o.headers['X-Amz-Target']) ? { ok: false, status: 400, text: async () => '{"__type":"NotAuthorizedException","message":"Too many invalid credentials attempts. User temporarily locked. Please try again after few seconds."}' } : poolFetch(u, o)) });
+  await s.signIn('can@mail.example'); locked = true; assert.equal(await why(s.code(last().code)), 'slow'); assert.equal(s.waiting, 'can@mail.example', 'the code is not thrown away'); locked = false; assert.equal(await s.code(last().code), true);
+}
 {      // so many codes for one address (few.mjs): said as too many, or as none before tomorrow; another of the pool's functions that fails is not, and it is no fault of the line
   for (const [message, want] of [['CustomMessage failed with error slow.', 'slow'], ['CustomMessage failed with error slow today.', 'today'], ['CustomMessage failed with error Task timed out after 5.00 seconds.', 'ours'], ['PostAuthentication failed with error slow.', 'ours']]) { const s = make({ store: shelf(), fetch: async () => new Response(JSON.stringify({ __type: 'UserLambdaValidationException', message }), { status: 400 }) }); assert.equal(await why(s.signIn('can@mail.example')), want); }
 }
@@ -211,7 +215,10 @@ assert.equal(document.activeElement, q('.gkol-go')); assert.equal(q('.gkol-go').
   const tabs = () => q('.gkol-tabs').querySelectorAll('button'), call = pool.call; r = openRoom(start); await settle(); tabs()[1].onclick(); field('email').value = 'Derya@mail.example';
   const first = press(); tabs()[0].onclick(); assert.equal(q('.gkol-go').disabled, true, 'pressed while it waits'); await first; assert.equal(title(), 'Kodu yaz'); const good = last().code;
   q('.gkol-foot .gkol-link').onclick(); assert.equal(title(), 'Giriş yap'); pool.call = (w, b) => (/InitiateAuth/.test(w) ? { status: 400, body: { __type: 'UserLambdaValidationException', message: 'CustomMessage failed with error slow today.' } } : call(w, b));
-  try { await press(); } finally { pool.call = call; } assert.equal(title(), 'Kodu yaz'); assert.match(bad(), /Yarın yeniden dene\. Bundan önce gelen son kod/); field('code').value = good; await press(); assert.equal(title(), 'Oda aç');
+  try { await press(); } finally { pool.call = call; } assert.equal(title(), 'Kodu yaz'); assert.match(bad(), /Yarın yeniden dene\. Bundan önce gelen son kod/); field('code').value = good;
+  // and the right code while the address is locked, after wrong ones: kept, and said so
+  for (const message of ['Too many invalid credentials attempts. User temporarily locked. Please try again after few seconds.', 'Password attempts exceeded']) { pool.call = (w, b) => (/Respond/.test(w) ? { status: 400, body: { __type: 'NotAuthorizedException', message } } : call(w, b)); try { await press(); } finally { pool.call = call; } assert.equal(title(), 'Kodu yaz'); assert.match(bad(), /Biraz sonra yeniden dene\. Kodun hâlâ geçerli olabilir/); assert.equal(field('code').value, good); }
+  await press(); assert.equal(title(), 'Oda aç');
   q('.gkol-x').onclick(); assert.equal(await r, null);
 }
 {      // only to the code that is on its way, and only to the address it went to; and not while a code is being looked at
