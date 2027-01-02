@@ -61,7 +61,7 @@ resource "aws_sesv2_configuration_set_event_destination" "codes" {
   event_destination_name = "counts"
   event_destination {
     enabled              = true
-    matching_event_types = ["DELIVERY", "REJECT", "BOUNCE", "COMPLAINT"]
+    matching_event_types = ["SEND", "DELIVERY", "REJECT", "BOUNCE", "COMPLAINT"]
     sns_destination { topic_arn = aws_sns_topic.codes.arn }
   }
   depends_on = [aws_sns_topic_policy.codes]
@@ -83,8 +83,10 @@ resource "aws_lambda_permission" "count" {
 # Stops when too many came back both as a number and as a share of it and what arrived: Amazon looks at the share, at 5 % of the account's mail,
 # and a few among few say nothing. What was only sent is not in that share: mails held back or still under way would hide the others.
 # `half` and `lost` only warn. `all-hour` and `all-day` stop every code, the members' too. They count only sign-in codes that came back, which
-# went to addresses somebody proved (the pool refuses a sign-in to any other before it sends a code: tried) and then let bounce (each once: Amazon writes to none of them again): made-up addresses close signing up
-# and nothing more, however many they are. Amazon looks at the account from 5 % on and may stop its mail, the other projects' with it, at 10 %.
+# went to addresses somebody proved (the pool refuses a sign-in to any other before it sends a code: tried) and then let bounce: made-up addresses close signing up
+# and nothing more, however many they are. Each address counts once: Amazon writes to none of them again, but many codes may be under way by
+# then and come back late. `all-mails` counts those too: few.tf lets one address have so few that it takes some thirty for that.
+# Amazon looks at the account from 5 % on and may stop its mail, the other projects' with it, at 10 %.
 locals {
   codes = {
     bounces-hour = { metric = "Back", hours = 1, most = var.bounces.hour, share = 0.05, stop = true }
@@ -92,6 +94,7 @@ locals {
     complaints   = { metric = "Spam", hours = 24, most = 2, share = 0.001, stop = true }
     all-hour     = { metric = "BackIn", hours = 1, most = var.bounces.all_hour, share = 0.1, stop = true }
     all-day      = { metric = "BackIn", hours = 24, most = var.bounces.all_day, share = 0.1, stop = true }
+    all-mails    = { metric = "BackInAll", hours = 24, most = var.bounces.all_mails, share = 0.1, stop = true }
     half         = { metric = "Back", hours = 24, most = floor(var.bounces.day / 2), share = 0.02, stop = false }
     lost         = { metric = "Lost", hours = 1, most = 5, share = 0.1, stop = false }
   }
@@ -145,7 +148,7 @@ resource "aws_wafv2_regex_pattern_set" "stopped" {
 # The two functions: one counts, one stops.
 locals {
   mail = {
-    count = { NAME = var.name }
+    count = { NAME = var.name, TABLE = aws_dynamodb_table.codes.name }
     stop  = { SET = aws_wafv2_regex_pattern_set.stopped.id, NAME = aws_wafv2_regex_pattern_set.stopped.name, CALLS = "^awscognitoidentityproviderservice\\.(${local.mails})$", CODES = aws_sesv2_configuration_set.codes.configuration_set_name }
   }
 }
@@ -177,6 +180,13 @@ data "aws_iam_policy_document" "mail" {
     content {
       actions   = ["ses:PutConfigurationSetSendingOptions"]
       resources = [aws_sesv2_configuration_set.codes.arn]
+    }
+  }
+  dynamic "statement" {
+    for_each = each.key == "count" ? [1] : []
+    content {
+      actions   = ["dynamodb:PutItem"]
+      resources = [aws_dynamodb_table.codes.arn]
     }
   }
   statement {

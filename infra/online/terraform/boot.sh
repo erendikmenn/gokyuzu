@@ -34,7 +34,7 @@ try aws s3 sync "s3://${bucket}/logs/days/" /var/lib/online/log/ --only-show-err
 for F in /var/lib/online/log/*.gz; do
   [ -e "$F" ] || continue
   gunzip -f "$F" || [ ! -e "$F" ] && continue      # (with something behind its end it is unpacked and complained about)
-  gzip -dc "$F" > "$${F%.gz}" || true
+  { gzip -dc "$F" || true; echo; } > "$${F%.gz}"      # (what is written next starts a line of its own)
   case $F in *$(date -u +%F)* | *$(date -u -d yesterday +%F)*) try aws s3 cp "$F" "s3://${bucket}/logs/journal/unread-$(date -u +%H%M%S)-$(basename "$F")" --only-show-errors || true;; esac
   rm -f "$F"; aws cloudwatch put-metric-data --namespace ${namespace} --metric-name Trouble --value 1 || true
 done
@@ -157,9 +157,10 @@ export AWS_REGION=${region} AWS_DEFAULT_REGION=${region}
 T=$(mktemp -d)
 BAD=0; put() { aws s3 cp "$1" "$2" --only-show-errors || BAD=1; }
 own() { timeout 60 runuser -u online -- "$@"; }      # (that user's files: root follows no link there)
+there() { [ -e "$1" ] || [ -L "$1" ]; }      # (one that is there and cannot be read is told)
 DAYS=$(date -u +%F); [ "$(date -u +%H)" != 00 ] || DAYS="$DAYS $(date -u -d yesterday +%F)"
-for d in $DAYS; do F=/var/lib/online/log/$d.jsonl; own test -f "$F" && { own gzip -c "$F" > "$T/day" && put "$T/day" "s3://${bucket}/logs/days/$d.jsonl.gz" || BAD=1; }; done
-S=/var/lib/online/log/summary.jsonl; own test -f $S && { own cat $S > "$T/summary" && put "$T/summary" "s3://${bucket}/logs/summary.jsonl" || BAD=1; }
+for d in $DAYS; do F=/var/lib/online/log/$d.jsonl; there "$F" && { own gzip -c "$F" > "$T/day" && put "$T/day" "s3://${bucket}/logs/days/$d.jsonl.gz" || BAD=1; }; done
+S=/var/lib/online/log/summary.jsonl; there "$S" && { own cat $S > "$T/summary" && put "$T/summary" "s3://${bucket}/logs/summary.jsonl" || BAD=1; }
 timeout 120 aws s3 sync /var/lib/caddy/ "s3://${bucket}/certificate/" --no-follow-symlinks --exclude '*.lock' --exclude '.bash*' --only-show-errors || BAD=1
 # (not Caddy's: it may name visitors' addresses)
 [ "$${1:-}" != journal ] || { journalctl -u online -n 2000 --no-pager | gzip > "$T/journal"; put "$T/journal" "s3://${bucket}/logs/journal/$(date -u +%Y%m%d-%H%M%S).txt.gz"; }
@@ -193,7 +194,10 @@ fi
 # were not put away.
 trouble() { aws cloudwatch put-metric-data --namespace ${namespace} --metric-name Trouble --value 1 && echo "trouble: $1" >&2; }
 N=$(systemctl show online -p NRestarts --value); { [ "$${N:-0}" -le "$(cat /run/online-restarts 2>/dev/null || echo 0)" ] || trouble restarted; } && echo "$${N:-0}" > /run/online-restarts      # (not told: tried again in a minute)
-[ $((10#$(date +%M) % 15)) != 0 ] || /usr/local/bin/online-keep || trouble "not kept"
+[ $((10#$(date +%M) % 15)) != 0 ] || {
+  /usr/local/bin/online-keep || trouble "not kept"
+  ! timeout 60 runuser -u online -- tail -n 50 "/var/lib/online/log/$(date -u +%F).jsonl" 2>/dev/null | grep -q '"type":"full"' || trouble "the day is full"
+}
 C
 # Once a week, when nobody flies: what was updated under the running system is started.
 cat > /usr/local/bin/online-rest <<'C'

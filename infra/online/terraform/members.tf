@@ -47,7 +47,8 @@ resource "aws_cognito_user_pool" "members" {
       priority = 1
     }
   }
-  lambda_config { # (signup.tf)
+  lambda_config { # (few.tf, signup.tf)
+    pre_authentication  = aws_lambda_function.few.arn
     post_confirmation   = aws_lambda_function.proved.arn
     post_authentication = aws_lambda_function.proved.arn
   }

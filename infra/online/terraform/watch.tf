@@ -29,7 +29,7 @@ resource "aws_cloudwatch_metric_alarm" "silent" {
 # (boot.sh says so; nothing is said while all is well)
 resource "aws_cloudwatch_metric_alarm" "trouble" {
   alarm_name          = "${var.name}-trouble"
-  alarm_description   = "The room server ended by itself and was started again, so every room was lost, or the measurements could not be put into the bucket, or a new machine could not read those it took back (today's and yesterday's are in the bucket under logs/journal/unread-...). journalctl -u online -u online-minute on the machine says which."
+  alarm_description   = "The room server ended by itself and was started again, so every room was lost, or the measurements could not be put into the bucket, or a new machine could not read those it took back (today's and yesterday's are in the bucket under logs/journal/unread-...), or the day's measurements are full and nothing more is written until midnight (UTC), or members' codes went out uncounted (the log of the function ${var.name}-few). journalctl -u online -u online-minute on the machine says which."
   namespace           = var.name
   metric_name         = "Trouble"
   statistic           = "Sum"
@@ -97,14 +97,22 @@ resource "aws_cloudwatch_metric_alarm" "complaints_many" {
   treat_missing_data  = "ignore"
   alarm_actions       = [aws_sns_topic.warn.arn]
 }
-# Somebody who has codes sent to addresses that exist: nothing comes back, and the account's mails of the day are
-# used up for every project in it. The second one stops all codes by itself, before they are (its name is one stop.mjs knows, mail.tf).
+# Somebody who has codes sent to addresses that exist: nothing comes back, and the account's mails of the day (50,000) are used up for every
+# project in it. The first one looks at all of the account's mail and only warns; the others count the game's own (count.mjs), so another
+# project's mail closes nothing here: first signing up, far later every code (stop.mjs knows by the name which).
+locals {
+  sends = {
+    sends             = { of = "AWS/SES", metric = "Send", most = 5000, stop = false, says = "The account sent more than 5,000 mails in a day. If it is the codes: tools/online/signups.mjs close, and if they go on, close all." }
+    codes-flood-mails = { of = var.name, metric = "Sent", most = 10000, stop = true, says = "The game sent more than 10,000 codes in a day: nobody can sign up or change their name or address. Members still get their sign-in codes." }
+    codes-all-sends   = { of = var.name, metric = "Sent", most = 25000, stop = true, says = "The game sent more than 25,000 codes in a day: no code is sent any more, so members cannot sign in (whoever is signed in stays so)." }
+  }
+}
 resource "aws_cloudwatch_metric_alarm" "sends" {
-  for_each            = { sends = { most = 5000, stop = false }, codes-all-sends = { most = 25000, stop = true } }
+  for_each            = local.sends
   alarm_name          = "${var.name}-${each.key}"
-  alarm_description   = each.value.stop ? "The account sent more than 25,000 mails in a day: no code is sent any more, so members cannot sign in (whoever is signed in stays so). See docs/arch/online-server.md, Who may sign up." : "The account sent more than 5,000 mails in a day. If it is the codes: tools/online/signups.mjs close, and if they go on, close all. See docs/arch/online-server.md, Who may sign up."
-  namespace           = "AWS/SES"
-  metric_name         = "Send"
+  alarm_description   = "${each.value.says} See docs/arch/online-server.md, Who may sign up."
+  namespace           = each.value.of
+  metric_name         = each.value.metric
   statistic           = "Sum"
   period              = 86400
   evaluation_periods  = 1
