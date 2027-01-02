@@ -87,10 +87,10 @@ resource "aws_lambda_permission" "count" {
 # and nothing more, however many they are. Each address counts once: Amazon writes to none of them again, but many codes may be under way by
 # then and come back late. `all-mails` counts those too, but only while they are of several addresses: one member alone never stops the others.
 # few.tf lets one address have so few that it takes eleven of them in a day, or six around midnight, whatever members they are.
-# `several`: an address counts once in twenty hours (count.mjs), so twice at most in this day, and five are three addresses at least.
+# `several`: an address counts once in twenty hours (count.mjs), so twice at most in this day, and three are two addresses at least.
 # Amazon looks at the account from 5 % on and may stop its mail, the other projects' with it, at 10 %.
 locals {
-  several = 4
+  several = 2
   codes = {
     bounces-hour = { metric = "Back", hours = 1, most = var.bounces.hour, share = 0.05, stop = true }
     bounces-day  = { metric = "Back", hours = 24, most = var.bounces.day, share = 0.04, stop = true }

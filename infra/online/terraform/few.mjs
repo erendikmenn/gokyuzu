@@ -7,7 +7,7 @@
 import { createHash } from 'node:crypto';
 import { DynamoDBClient, UpdateItemCommand } from '@aws-sdk/client-dynamodb';
 
-const table = new DynamoDBClient({ maxAttempts: 2, requestHandler: { connectionTimeout: 700, requestTimeout: 1000 } }), WAIT_MS = 1700;      // (for each of two: the pool waits five seconds)
+const table = new DynamoDBClient({ maxAttempts: 2, requestHandler: { connectionTimeout: 700, requestTimeout: 1000, throwOnRequestTimeout: true } }), WAIT_MS = 1700;      // (for each of two: the pool waits five seconds)
 
 /** What is told (a metric by the log's line), without whose it was. */
 const tell = (name, more) => process.stdout.write(`${JSON.stringify({ ...more, [name]: 1, _aws: { Timestamp: Date.now(), CloudWatchMetrics: [{ Namespace: process.env.NAME, Dimensions: [[]], Metrics: [{ Name: name, Unit: 'Count' }] }] } })}\n`);

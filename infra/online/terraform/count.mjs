@@ -28,7 +28,7 @@ export function signIn(mail) {
   return plain.includes('sign-in');
 }
 
-const table = new DynamoDBClient({ maxAttempts: 2, requestHandler: { connectionTimeout: 1000, requestTimeout: 2000 } }), WEEK = 7 * 86400, DAY = 86400, LATELY = 20 * 3600;
+const table = new DynamoDBClient({ maxAttempts: 2, requestHandler: { connectionTimeout: 1000, requestTimeout: 1300, throwOnRequestTimeout: true } }), WEEK = 7 * 86400, DAY = 86400, LATELY = 20 * 3600;
 const digest = (address) => createHash('sha256').update(String(address).replace(/^.*<([^>]*)>\s*$/, '$1').trim().toLowerCase()).digest('base64url');
 /** The first time in so many seconds? `call`: the same call asking once more, its answer lost on the way, is no second time. */
 async function first(id, seconds, call) {

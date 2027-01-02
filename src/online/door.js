@@ -79,7 +79,7 @@ function ask(m, trouble, why) {
       } catch (err) {
         if (err.why === 'taken') { step = 'in'; draw(whyText('taken')); return; }
         const text = whyText(err.why === 'line' ? 'silent' : err.why);
-        if (step !== 'code' && m.waiting === to.toLowerCase() && ['today', 'slow', 'ours', 'line'].includes(err.why)) { step = 'code'; draw(`${text} ${$t('Daha önce gelen bir kod varsa onu yazabilirsin.')}`); return; }      // (the last one may still be good)
+        if (step !== 'code' && m.waiting === to.toLowerCase() && ['today', 'slow', 'ours', 'line'].includes(err.why)) { step = 'code'; draw(`${text} ${$t('Daha önce gelen bir kod varsa onu deneyebilirsin.')}`); return; }      // (the last one may still be good)
         bad.textContent = text; busy = go.disabled = false; go.textContent = label();
       }
     };
