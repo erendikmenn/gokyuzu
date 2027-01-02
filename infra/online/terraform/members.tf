@@ -10,6 +10,13 @@ resource "aws_sesv2_email_identity_mail_from_attributes" "mail" {
   behavior_on_mx_failure = "USE_DEFAULT_VALUE"
 }
 
+# (or Amazon mails every address whose code came back to the sender's address: mail.tf counts them, without the address)
+resource "aws_sesv2_email_identity_feedback_attributes" "mail" {
+  email_identity           = aws_sesv2_email_identity.mail.email_identity
+  email_forwarding_enabled = false
+  depends_on               = [aws_sesv2_configuration_set_event_destination.codes]
+}
+
 resource "aws_cognito_user_pool" "members" {
   name                     = var.name
   user_pool_tier           = "ESSENTIALS"
@@ -31,7 +38,7 @@ resource "aws_cognito_user_pool" "members" {
     email_message        = "İrtifa'ya kayıt kodun: {####}<br>Bunu sen istemediysen bu e-postayı sil.<br><br>Your İrtifa sign-up code: {####}<br>If you did not ask for it, ignore this mail."
   }
   email_mfa_configuration {
-    subject = "İrtifa kodun / your code"
+    subject = "İrtifa giriş kodun / your sign-in code" # (count.mjs knows by "sign-in" that it went to an address somebody proved)
     message = "İrtifa'ya giriş kodun: {####}<br>15 dakika geçerli. Bunu sen istemediysen bu e-postayı sil.<br><br>Your İrtifa sign-in code: {####}<br>It works for 15 minutes. If you did not ask for it, ignore this mail."
   }
   account_recovery_setting { # (there is no password to forget)

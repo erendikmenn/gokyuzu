@@ -1,6 +1,7 @@
 // Counts the codes (mail.tf): how many arrived, how many came back or were called spam so that Amazon holds them against the account, and
 // how many never arrived without that: held back by Amazon itself, refused, a full mailbox. An automatic answer is neither, and its own test
-// addresses count as nothing: with those anybody could close signing up at no cost. The line in the log is the metric; no address is written.
+// addresses count as nothing: with those anybody could close signing up at no cost. A sign-in code that came back counts as `BackIn` too: it went
+// to an address somebody had proved, and only those may stop the members' codes. The line in the log is the metric; no address is written.
 const HELD = ['OnAccountSuppressionList', 'OnTenantSuppressionList', 'EmailValidationSuppressed'], ANSWERS = ['AutoReply', 'OutOfOffice'], TEST = /@simulator\.amazonses\.com>?$/i;
 
 /** → 'Arrived' | 'Back' | 'Spam' | 'Lost' | null: what one event of Amazon SES counts as */
@@ -13,6 +14,12 @@ export function counts({ eventType, bounce, complaint, mail }) {
   return eventType !== 'Complaint' ? null : HELD.includes(sub) ? 'Lost' : 'Spam';
 }
 
+/** A sign-in's code, not a sign-up's: by its subject (members.tf), which may come as it is or encoded for the mail's head. */
+export function signIn(mail) {
+  const plain = String(mail?.commonHeaders?.subject ?? '').replace(/\?=\s+=\?/g, '?==?').replace(/=\?utf-8\?([bq])\?([^?]*)\?=/gi, (_, how, text) => (how.toLowerCase() === 'b' ? Buffer.from(text, 'base64').toString('latin1') : text.replaceAll('_', ' ').replace(/=2D/gi, '-')));
+  return plain.includes('sign-in');
+}
+
 const seen = new Set();      // (the same may come twice; this function is one or two machines, and each keeps what it had last)
 
 export async function handler(event) {
@@ -20,8 +27,8 @@ export async function handler(event) {
     if (!Sns.Message.startsWith('{')) { console.log('no event'); continue; }      // (Amazon tries the topic with a sentence)
     const e = JSON.parse(Sns.Message), name = counts(e), what = e.bounce || e.complaint || {}, id = name && e.mail?.messageId && `${e.mail.messageId} ${name}`;
     if (id && seen.has(id)) continue;
-    const line = { event: e.eventType, type: what.bounceType, sub: what.bounceSubType || what.complaintSubType };
-    if (name) Object.assign(line, { [name]: 1, _aws: { Timestamp: Date.now(), CloudWatchMetrics: [{ Namespace: process.env.NAME, Dimensions: [[]], Metrics: [{ Name: name, Unit: 'Count' }] }] } });
+    const line = { event: e.eventType, type: what.bounceType, sub: what.bounceSubType || what.complaintSubType, signIn: signIn(e.mail) }, names = name === 'Back' && line.signIn ? [name, 'BackIn'] : [name];
+    if (name) Object.assign(line, Object.fromEntries(names.map((n) => [n, 1])), { _aws: { Timestamp: Date.now(), CloudWatchMetrics: [{ Namespace: process.env.NAME, Dimensions: [[]], Metrics: names.map((n) => ({ Name: n, Unit: 'Count' })) }] } });
     process.stdout.write(`${JSON.stringify(line)}\n`);      // (console.log would put words before it, and it would be no metric)
     if (id) { seen.add(id); if (seen.size > 5000) seen.delete(seen.values().next().value); }
   }

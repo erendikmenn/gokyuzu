@@ -58,7 +58,7 @@ resource "aws_cloudwatch_metric_alarm" "bounces" {
 # Signing up is closed by now if it was the codes (mail.tf). What may go on is a member who lets their own addresses bounce.
 resource "aws_cloudwatch_metric_alarm" "bounces_many" {
   alarm_name          = "${var.name}-bounces-many"
-  alarm_description   = "More than 4 % of the account's mail comes back, at 5 % Amazon looks at it. If it is the codes, stop all of them by hand: aws sesv2 put-configuration-set-sending-options --configuration-set-name ${var.name}-codes --no-sending-enabled. See docs/arch/online-server.md, Codes that come back."
+  alarm_description   = "More than 4 % of the account's mail comes back, at 5 % Amazon looks at it. If it is the codes, stop all of them by hand: tools/online/signups.mjs close all. See docs/arch/online-server.md, Codes that come back."
   namespace           = "AWS/SES"
   metric_name         = "Reputation.BounceRate"
   statistic           = "Maximum"
@@ -80,6 +80,36 @@ resource "aws_cloudwatch_metric_alarm" "complaints" {
   threshold           = 0.001
   comparison_operator = "GreaterThanThreshold"
   treat_missing_data  = "ignore"
+  alarm_actions       = [aws_sns_topic.warn.arn]
+}
+
+# Spam reports after signing up was closed are about members' own sign-in codes: nothing stops those by itself. At 0.5 % Amazon may stop the mail.
+resource "aws_cloudwatch_metric_alarm" "complaints_many" {
+  alarm_name          = "${var.name}-complaints-many"
+  alarm_description   = "More than 0.3 % of the account's mail is reported as spam, at 0.5 % Amazon may stop it. If it is the codes, stop all of them by hand: tools/online/signups.mjs close all. See docs/arch/online-server.md, Codes that come back."
+  namespace           = "AWS/SES"
+  metric_name         = "Reputation.ComplaintRate"
+  statistic           = "Maximum"
+  period              = 3600
+  evaluation_periods  = 1
+  threshold           = 0.003
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "ignore"
+  alarm_actions       = [aws_sns_topic.warn.arn]
+}
+# Somebody who has codes sent to addresses that exist: nothing comes back, and the account's mails of the day (50,000 in January 2027) are
+# used up for every project in it.
+resource "aws_cloudwatch_metric_alarm" "sends" {
+  alarm_name          = "${var.name}-sends"
+  alarm_description   = "The account sent more than 5,000 mails in a day. If it is the codes: tools/online/signups.mjs close, and if they go on, close all. See docs/arch/online-server.md, Who may sign up."
+  namespace           = "AWS/SES"
+  metric_name         = "Send"
+  statistic           = "Sum"
+  period              = 86400
+  evaluation_periods  = 1
+  threshold           = 5000
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "notBreaching"
   alarm_actions       = [aws_sns_topic.warn.arn]
 }
 

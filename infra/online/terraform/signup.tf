@@ -7,8 +7,9 @@ resource "aws_wafv2_web_acl" "members" {
   default_action {
     allow {}
   }
-  # Nothing, until too many codes came back (mail.tf). Before the limits: what it turns away uses up nobody's share, and the page is told
-  # that signing up is closed, not that it asked too often.
+  # Two things in one rule (each rule costs 1 $ a month). What the page never asks for (src/online/member.js), but not other methods: a
+  # browser asks first whether it may (OPTIONS), and the room server fetches the pool's keys. And what is stopped because too many codes came
+  # back (mail.tf; nothing otherwise): before the limits, so it uses up nobody's share, and the page is told that signing up is closed.
   rule {
     name     = "stopped"
     priority = 0
@@ -18,21 +19,58 @@ resource "aws_wafv2_web_acl" "members" {
           response_code            = 429
           custom_response_body_key = "stopped"
           response_header {
-            name  = "Access-Control-Allow-Origin"
+            name  = "Access-Control-Allow-Origin" # (or the page is told nothing but that there is no line)
             value = "*"
           }
         }
       }
     }
     statement {
-      regex_pattern_set_reference_statement {
-        arn = aws_wafv2_regex_pattern_set.stopped.arn
-        field_to_match {
-          single_header { name = "x-amz-target" }
+      or_statement {
+        statement {
+          regex_pattern_set_reference_statement {
+            arn = aws_wafv2_regex_pattern_set.stopped.arn
+            field_to_match {
+              single_header { name = "x-amz-target" }
+            }
+            text_transformation {
+              priority = 0
+              type     = "LOWERCASE"
+            }
+          }
         }
-        text_transformation {
-          priority = 0
-          type     = "LOWERCASE"
+        statement {
+          and_statement {
+            statement {
+              byte_match_statement {
+                search_string         = "POST"
+                positional_constraint = "EXACTLY"
+                field_to_match {
+                  method {}
+                }
+                text_transformation {
+                  priority = 0
+                  type     = "NONE"
+                }
+              }
+            }
+            statement {
+              not_statement {
+                statement {
+                  regex_match_statement {
+                    regex_string = "^awscognitoidentityproviderservice\\.(signup|resendconfirmationcode|confirmsignup|initiateauth|respondtoauthchallenge|updateuserattributes|revoketoken|deleteuser)$"
+                    field_to_match {
+                      single_header { name = "x-amz-target" }
+                    }
+                    text_transformation {
+                      priority = 0
+                      type     = "LOWERCASE"
+                    }
+                  }
+                }
+              }
+            }
+          }
         }
       }
     }
@@ -42,55 +80,8 @@ resource "aws_wafv2_web_acl" "members" {
       sampled_requests_enabled   = false
     }
   }
-  # Only what the page asks for (src/online/member.js). Not for other methods: a browser asks first whether it may (OPTIONS), and the
-  # room server fetches the pool's keys.
-  rule {
-    name     = "others"
-    priority = 1
-    action {
-      block {}
-    }
-    statement {
-      and_statement {
-        statement {
-          byte_match_statement {
-            search_string         = "POST"
-            positional_constraint = "EXACTLY"
-            field_to_match {
-              method {}
-            }
-            text_transformation {
-              priority = 0
-              type     = "NONE"
-            }
-          }
-        }
-        statement {
-          not_statement {
-            statement {
-              regex_match_statement {
-                regex_string = "^awscognitoidentityproviderservice\\.(signup|resendconfirmationcode|confirmsignup|initiateauth|respondtoauthchallenge|updateuserattributes|revoketoken|deleteuser)$"
-                field_to_match {
-                  single_header { name = "x-amz-target" }
-                }
-                text_transformation {
-                  priority = 0
-                  type     = "LOWERCASE"
-                }
-              }
-            }
-          }
-        }
-      }
-    }
-    visibility_config {
-      metric_name                = "${var.name}-others"
-      cloudwatch_metrics_enabled = true
-      sampled_requests_enabled   = false
-    }
-  }
   dynamic "rule" {
-    for_each = { for i, r in local.asks : r.name => merge(r, { place = i + 2 }) }
+    for_each = { for i, r in local.asks : r.name => merge(r, { place = i + 1 }) }
     content {
       name     = rule.key
       priority = rule.value.place
@@ -100,7 +91,7 @@ resource "aws_wafv2_web_acl" "members" {
             response_code            = 429
             custom_response_body_key = "slow"
             response_header {
-              name  = "Access-Control-Allow-Origin" # (or the page is told nothing but that there is no line)
+              name  = "Access-Control-Allow-Origin"
               value = "*"
             }
           }
@@ -113,13 +104,20 @@ resource "aws_wafv2_web_acl" "members" {
           aggregate_key_type    = rule.value.by
           scope_down_statement { # (not the browser's own question before each call, OPTIONS: it has no such header)
             regex_match_statement {
-              regex_string = "^awscognitoidentityproviderservice\\.(${rule.value.what})$"
+              regex_string = rule.value.what
               field_to_match {
-                single_header { name = "x-amz-target" }
+                dynamic "single_header" {
+                  for_each = rule.value.in == "call" ? [1] : []
+                  content { name = "x-amz-target" }
+                }
+                dynamic "body" {
+                  for_each = rule.value.in == "body" ? [1] : []
+                  content { oversize_handling = "MATCH" }
+                }
               }
               text_transformation {
                 priority = 0
-                type     = "LOWERCASE"
+                type     = rule.value.in == "body" ? "JS_DECODE" : "LOWERCASE" # (a letter may be written as \\u0055 in the body)
               }
             }
           }
@@ -150,15 +148,19 @@ resource "aws_wafv2_web_acl" "members" {
 }
 
 # In ten minutes. A school or a mobile network is one address: some thirty new members from it, and a hundred signing in (two calls each).
+# `codes` is for the calls that send a member's sign-in code, known by their body: everybody may have one sent to any member, and thousands a
+# day would use up the mails the whole account may send (watch.tf, sends). A renewal and a code typed in are not among them.
 # The last rule is for all the page's other calls: Amazon allows so many a second for all the account's pools together, and what WAF turns
 # away does not count there.
 # The first three calls send a mail to any address somebody types (the third when a member changes theirs), so they share one limit: a
 # mail that comes back counts against the whole account (mail.tf).
 locals {
+  call = "^awscognitoidentityproviderservice\\."
   asks = [
-    { name = "mail", by = "IP", what = local.mails, limit = 30 },
-    { name = "mail-all", by = "CONSTANT", what = local.mails, limit = var.signups },
-    { name = "sign-in", by = "IP", what = "initiateauth|respondtoauthchallenge|confirmsignup|revoketoken|deleteuser", limit = 200 },
+    { name = "mail", by = "IP", in = "call", what = "${local.call}(${local.mails})$", limit = 30 },
+    { name = "mail-all", by = "CONSTANT", in = "call", what = "${local.call}(${local.mails})$", limit = var.signups },
+    { name = "codes", by = "IP", in = "body", what = "USER_AUTH|SELECT_CHALLENGE", limit = 60 },
+    { name = "sign-in", by = "IP", in = "call", what = "${local.call}(initiateauth|respondtoauthchallenge|confirmsignup|revoketoken|deleteuser)$", limit = 200 },
   ]
 }
 
@@ -197,6 +199,22 @@ resource "aws_cloudwatch_metric_alarm" "signups" {
   comparison_operator = "GreaterThanThreshold"
   treat_missing_data  = "notBreaching"
   alarm_actions       = [aws_sns_topic.warn.arn]
+}
+
+# Far more than that: signing up closes by itself, every address costs (Cost). The name is one stop.mjs may be called by (mail.tf).
+resource "aws_cloudwatch_metric_alarm" "flood" {
+  alarm_name          = "${var.name}-codes-flood"
+  alarm_description   = "More than 3,000 sign-ups in a day: nobody can sign up any more. Members still get their sign-in codes. See docs/arch/online-server.md, Who may sign up."
+  namespace           = "AWS/Cognito"
+  metric_name         = "SignUpSuccesses"
+  dimensions          = { UserPool = aws_cognito_user_pool.members.id, UserPoolClient = aws_cognito_user_pool_client.game.id }
+  statistic           = "Sum"
+  period              = 86400
+  evaluation_periods  = 1
+  threshold           = 3000
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_lambda_function.mail["stop"].arn, aws_sns_topic.warn.arn]
 }
 
 # Signing up takes a password if somebody sends one: for a stranger's address it would stay theirs after that stranger has proved the
