@@ -698,7 +698,9 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
               if (!pair || !active()) return;
               const to = pair[1]?.id || null;
               if (mapId !== 'world') return world.selectAirport(pair[0].id, to);
-              return chooseField(pair[0].id, false, to);
+              const changed = await chooseField(pair[0].id, false, to);
+              if (!changed) throw Error('World route unavailable');
+              return changed;
             },
           })));
         } catch (e) { console.warn('[online] menu', e); failed = true; } finally { clearTimeout(wait); coming = false; b.textContent = failed ? $t('Tekrar dene') : 'Online'; if (opened) shared.modalOpen = false; }

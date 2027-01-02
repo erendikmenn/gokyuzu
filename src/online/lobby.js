@@ -45,7 +45,9 @@ function choosePlace(parent, enter, locations) {
       try {
         const selected = await locations.plan(info, () => plan.isConnected);
         if (selected && plan.isConnected) show(id, selected);
-      } catch { status.textContent = $t('Harita yüklenemedi. Tekrar dene.'); }
+      } catch {
+        status.textContent = [info.field.id, info.arrival?.id].filter(Boolean).join(' → ') + ' · ' + $t('Harita yüklenemedi. Tekrar dene.');
+      }
       finally { ready = true; map.disabled = start.disabled = plan.disabled = false; }
     };
     const choices = world ? info.module.startOptions(info.spawns, info.runways.airports[0], aircraft) : data.spawns;
